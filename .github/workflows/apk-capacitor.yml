@@ -7,6 +7,10 @@ on:
       - feature/capacitor-native-android
       - fix/capacitor-insets-local-library
 
+concurrency:
+  group: nocturne-capacitor-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   apk:
     runs-on: ubuntu-latest
@@ -23,6 +27,25 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+
+      - name: Reutilizar clave de firma debug
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: nocturne-debug-keystore-v1
+
+      - name: Crear clave debug estable si no existe
+        run: |
+          mkdir -p "$HOME/.android"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -v \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -dname "CN=Android Debug,O=Android,C=US" \
+              -keyalg RSA -keysize 2048 -validity 10000
+          fi
 
       - name: Instalar dependencias
         run: npm install

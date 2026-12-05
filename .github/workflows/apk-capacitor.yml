@@ -111,6 +111,9 @@ jobs:
           assert "solicitarPermisoBiblioteca" in plugin and "READ_MEDIA_AUDIO" in plugin, "Falta el permiso de biblioteca"
           assert bridge.exists() and "./native-bridge.js" in html, "No se carga el puente nativo"
           assert "https://puente-nocturne.dannylab.workers.dev/" in html, "Se perdió el puente Cloudflare original"
+          import json
+          config = json.loads(Path("capacitor.config.json").read_text())
+          assert config.get("plugins", {}).get("CapacitorHttp", {}).get("enabled") is True, "CapacitorHttp no está habilitado para el puente online"
           assert "window.renderizarBiblioteca = function" in html and "fetch(PUENTE + '?q='" in html, "No está conectado el buscador online original"
           print("Integración nativa, permisos, puente online y MediaSession verificados")
           PY

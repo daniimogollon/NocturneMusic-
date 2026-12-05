@@ -25,7 +25,15 @@ Probar una envoltura Android con Capacitor sin modificar `main` ni perder la ver
 - Primer build falló porque `capacitor.config.ts` requería TypeScript; se reemplazó por `capacitor.config.json`.
 - En el run #47510283848, `npm install`, `npx cap add android` y `npx cap sync android` finalizaron correctamente; el paso de Gradle estaba compilando al actualizar esta nota.
 - `npm install` reportó una vulnerabilidad alta en el árbol de dependencias; revisarla con `npm audit` antes de publicar.
-- Este primer scaffold NO integra todavía el servicio Media3 ni la importación nativa de archivos de audio. No asumir que Capacitor por sí solo crea una notificación multimedia: hace falta integrar un servicio/sesión Android o un plugin compatible.
+- Se añadió `android-native/NocturneMediaPlugin.kt`, registrado desde `MainActivity.java`, con Media3 1.6.1 y `MediaSessionService`.
+- El plugin publica título, artista, álbum, portada, duración, posición y estado; recibe acciones play/pause/siguiente/anterior/seek y las envía al reproductor web.
+- `android-native/native-bridge.js` adapta la API nativa a los nombres `window.NocturneNativeMedia.actualizar()` y `actualizarEstado()` que ya usa el HTML.
+- La importación usa MediaStore y entrega los archivos uno a uno al método web `importarArchivosAudio()`, que conserva el guardado existente en IndexedDB. Los bytes se pasan como Base64; vigilar el uso de memoria con archivos grandes.
+- El workflow ejecuta `scripts/prepare-capacitor-android.sh` después de `npx cap add android`, agrega dependencias/servicio/permisos y copia el puente a `www`.
+- Se desactiva el service worker únicamente dentro de Capacitor para evitar interferencias con la inyección de plugins nativos; la PWA sigue registrándolo.
+- El wrapper Gradle descargó la distribución desde GitHub y recibió HTTP 403; el workflow se cambió a usar el comando `gradle` del runner. Verificar el nuevo build.
+- Build de integración nativa más reciente en curso al escribir esta nota: https://github.com/daniimogollon/NocturneMusic-/actions/runs/47511077469.
+- Aún no se ha probado la sesión multimedia ni la importación en el Samsung. Compilar no confirma el comportamiento en el dispositivo.
 
 ## Tareas para continuar
 1. Ejecutar el workflow `Crear APK con Capacitor` y resolver errores de compilación si aparecen.

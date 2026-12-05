@@ -22,6 +22,9 @@ Probar una envoltura Android con Capacitor sin modificar `main` ni perder la ver
 - Dependencias fijadas a Capacitor 8.6.3.
 - `capacitor.config.json` usa `com.dani.nocturne` y `www`.
 - `.github/workflows/apk-capacitor.yml` copia el HTML y recursos web a `www`, genera Android con `npx cap add android`, sincroniza y compila un APK.
+- Primer build falló porque `capacitor.config.ts` requería TypeScript; se reemplazó por `capacitor.config.json`.
+- En el run #47510283848, `npm install`, `npx cap add android` y `npx cap sync android` finalizaron correctamente; el paso de Gradle estaba compilando al actualizar esta nota.
+- `npm install` reportó una vulnerabilidad alta en el árbol de dependencias; revisarla con `npm audit` antes de publicar.
 - Este primer scaffold NO integra todavía el servicio Media3 ni la importación nativa de archivos de audio. No asumir que Capacitor por sí solo crea una notificación multimedia: hace falta integrar un servicio/sesión Android o un plugin compatible.
 
 ## Tareas para continuar

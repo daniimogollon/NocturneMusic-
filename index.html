@@ -4835,40 +4835,79 @@
     }
 
     /* SELECCIÓN DE CANCIONES */
-    function importarArchivosAudio(fileList) {
+    async function importarArchivosAudio(fileList) {
       var files = Array.from(fileList || []).filter(function(file) {
         return file.type.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|flac|aac|wma)$/i.test(file.name);
       });
-      if (files.length === 0) {
-        alert("No se encontraron archivos de audio.");
-        return;
-      }
+      if (!files.length) return 0;
 
-      files.forEach(function(file) {
+      var importadas = 0;
+      for (var i = 0; i < files.length; i++) {
+        var file = files[i];
+        var titulo = file.name.replace(/\.[^/.]+$/, "");
+        var artista = "Desconocido";
+        var portadaBlob = null;
+
         if (window.jsmediatags) {
-          window.jsmediatags.read(file, {
-            onSuccess: function(tag) {
-              var pic = tag.tags.picture;
-              var portadaBlob = null;
-              if (pic) {
-                try {
-                  var byteArray = new Uint8Array(pic.data);
-                  portadaBlob = new Blob([byteArray], { type: pic.format });
-                } catch (err) {
-                  console.error(err);
-                }
-              }
-              var titulo = tag.tags.title || file.name.replace(/\.[^/.]+$/, "");
-              var artista = tag.tags.artist || "Desconocido";
-              procesarYNuevaCancion(file, titulo, artista, portadaBlob);
-            },
-            onError: function() {
-              procesarYNuevaCancion(file, file.name.replace(/\.[^/.]+$/, ""), "Desconocido", null);
-            }
-          });
-        } else {
-          procesarYNuevaCancion(file, file.name.replace(/\.[^/.]+$/, ""), "Desconocido", null);
+          try {
+            var tag = await new Promise(function(resolve, reject) {
+              window.jsmediatags.read(file, { onSuccess: resolve, onError: reject });
+            });
+            titulo = tag.tags.title || titulo;
+            artista = tag.tags.artist || artista;
+            var pic = tag.tags.picture;
+            if (pic) portadaBlob = new Blob([new Uint8Array(pic.data)], { type: pic.format });
+          } catch (err) {
+            console.warn("No se pudieron leer etiquetas:", file.name);
+          }
         }
+
+        await procesarYNuevaCancion(file, titulo, artista, portadaBlob);
+        importadas++;
+      }
+      return importadas;
+    }
+
+    function procesarYNuevaCancion(file, titulo, artista, portadaBlob) {
+      return new Promise(function(resolve, reject) {
+        if (!baseDatos) {
+          reject(new Error("La base de datos aún no está lista."));
+          return;
+        }
+
+        var objetoGuardar = {
+          blob: file, titulo: titulo, artista: artista,
+          portadaBlob: portadaBlob, favorito: false, nota: ""
+        };
+        var transaccion = baseDatos.transaction(["canciones"], "readwrite");
+        var almacen = transaccion.objectStore("canciones");
+        var solicitud = almacen.add(objetoGuardar);
+        var nuevoId = null;
+
+        solicitud.onsuccess = function(e) { nuevoId = e.target.result; };
+        solicitud.onerror = function() {
+          reject(solicitud.error || new Error("No se pudo guardar la canción."));
+        };
+
+        transaccion.oncomplete = function() {
+          var urlPortadaViva = portadaBlob ? URL.createObjectURL(portadaBlob) : null;
+          var cancionMemoria = {
+            id: nuevoId, blob: file, url: URL.createObjectURL(file),
+            titulo: titulo, artista: artista, portada: urlPortadaViva,
+            portadaBlob: portadaBlob, favorito: false, nota: ""
+          };
+          canciones.push(cancionMemoria);
+          playlistActualLista = canciones;
+          if (canciones.length === 1) cargarCancion(0);
+          renderizarBiblioteca();
+          resolve(nuevoId);
+        };
+        transaccion.onerror = function() {
+          reject(transaccion.error || new Error("Falló el guardado en la biblioteca."));
+        };
+        transaccion.onabort = function() {
+          reject(transaccion.error || new Error("Se canceló el guardado de la canción."));
+        };
       });
     }
 

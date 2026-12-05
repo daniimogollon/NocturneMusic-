@@ -39,7 +39,7 @@ permissions = [
 ]
 for name, extra in permissions:
     if name not in s:
-        s = s.replace("<application", f'    <uses-permission android:name="{name}"{extra} />\\n    <application', 1)
+        s = s.replace("<application", f'    <uses-permission android:name="{name}"{extra} />\n    <application', 1)
 service = """
         <service
             android:name="com.dani.nocturne.PlaybackService"

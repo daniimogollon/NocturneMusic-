@@ -80,6 +80,41 @@ jobs:
           chmod +x scripts/prepare-capacitor-android.sh
           ./scripts/prepare-capacitor-android.sh
 
+      - name: Verificar integración nativa y búsqueda online
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          root = ET.parse(manifest).getroot()
+          ns = "{http://schemas.android.com/apk/res/android}"
+          permissions = [node.get(ns + "name") for node in root.findall("uses-permission")]
+          required = {
+              "android.permission.INTERNET",
+              "android.permission.POST_NOTIFICATIONS",
+              "android.permission.FOREGROUND_SERVICE",
+              "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+              "android.permission.READ_MEDIA_AUDIO",
+              "android.permission.READ_EXTERNAL_STORAGE",
+          }
+          missing = sorted(required - set(permissions))
+          duplicates = sorted({p for p in permissions if permissions.count(p) > 1})
+          assert not missing, f"Faltan permisos: {missing}"
+          assert not duplicates, f"Permisos duplicados: {duplicates}"
+          services = root.find("application").findall("service")
+          assert any(s.get(ns + "name") == "com.dani.nocturne.PlaybackService" for s in services), "Falta PlaybackService"
+          main = Path("android/app/src/main/java/com/dani/nocturne/MainActivity.java").read_text()
+          plugin = Path("android/app/src/main/java/com/dani/nocturne/NocturneMediaPlugin.kt").read_text()
+          bridge = Path("www/native-bridge.js")
+          html = Path("www/index.html").read_text()
+          assert "registerPlugin(NocturneMediaPlugin.class)" in main, "No se registra el plugin nativo"
+          assert "solicitarPermisoBiblioteca" in plugin and "READ_MEDIA_AUDIO" in plugin, "Falta el permiso de biblioteca"
+          assert bridge.exists() and "./native-bridge.js" in html, "No se carga el puente nativo"
+          assert "https://puente-nocturne.dannylab.workers.dev/" in html, "Se perdió el puente Cloudflare original"
+          assert "window.renderizarBiblioteca = function" in html and "fetch(PUENTE + '?q='" in html, "No está conectado el buscador online original"
+          print("Integración nativa, permisos, puente online y MediaSession verificados")
+          PY
+
       - name: Sincronizar Capacitor
         run: npx cap sync android
 

@@ -1,9 +1,6 @@
 name: Crear APK
 on:
   workflow_dispatch:
-  push:
-    branches:
-      - feature/media3-webview-session
 
 jobs:
   apk:

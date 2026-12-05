@@ -56,11 +56,18 @@ jobs:
           cat > app/src/main/AndroidManifest.xml <<'FIN'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+              <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
               <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
               <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
               <application
                   android:label="Nocturne Music"
                   android:theme="@android:style/Theme.Material.NoActionBar">
+                  <service
+                      android:name=".PlaybackService"
+                      android:exported="false"
+                      android:foregroundServiceType="mediaPlayback" />
                   <activity
                       android:name=".MainActivity"
                       android:exported="true"
@@ -79,6 +86,13 @@ jobs:
           package com.dani.nocturne
 
           import android.app.Activity
+          import android.app.Service
+          import android.app.Notification
+          import android.app.NotificationChannel
+          import android.app.NotificationManager
+          import android.app.PendingIntent
+          import android.content.Context
+          import android.content.BroadcastReceiver
           import android.Manifest
           import android.content.ContentUris
           import android.content.Intent
@@ -103,8 +117,121 @@ jobs:
           import android.media.MediaMetadata
           import android.media.session.MediaSession
           import android.media.session.PlaybackState
+          import android.media.session.MediaSessionManager
+          import android.media.session.MediaSession
           import android.graphics.BitmapFactory
           import android.util.Base64
+
+
+          class PlaybackService : Service() {
+              companion object {
+                  const val CHANNEL_ID = "nocturne_playback"
+                  const val NOTIFICATION_ID = 41
+                  const val ACTION = "com.dani.nocturne.MEDIA_ACTION"
+                  const val EXTRA_ACTION = "media_action"
+                  var session: MediaSession? = null
+                  var instance: PlaybackService? = null
+                  var webAction: ((String, String) -> Unit)? = null
+              }
+
+              private var title = "Nocturne Music"
+              private var artist = "Reproduciendo música"
+              private var playing = false
+
+              override fun onCreate() {
+                  super.onCreate()
+                  instance = this
+                  val manager = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
+                  if (Build.VERSION.SDK_INT >= 26) {
+                      manager.createNotificationChannel(
+                          NotificationChannel(CHANNEL_ID, "Reproducción de Nocturne", NotificationManager.IMPORTANCE_LOW)
+                      )
+                  }
+                  if (session == null) {
+                      session = MediaSession(this, "NocturneMusic").apply {
+                          setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS)
+                          setCallback(object : MediaSession.Callback() {
+                              override fun onPlay() { webAction?.invoke("play", "") }
+                              override fun onPause() { webAction?.invoke("pause", "") }
+                              override fun onSkipToNext() { webAction?.invoke("next", "") }
+                              override fun onSkipToPrevious() { webAction?.invoke("previous", "") }
+                              override fun onSeekTo(pos: Long) { webAction?.invoke("seek", pos.toString()) }
+                          })
+                      }
+                  }
+              }
+
+              override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+                  if (intent?.action == ACTION) {
+                      when (intent.getStringExtra(EXTRA_ACTION)) {
+                          "play" -> webAction?.invoke("play", "")
+                          "pause" -> webAction?.invoke("pause", "")
+                          "next" -> webAction?.invoke("next", "")
+                          "previous" -> webAction?.invoke("previous", "")
+                      }
+                  }
+                  if (playing) startForeground(NOTIFICATION_ID, buildNotification())
+                  return START_NOT_STICKY
+              }
+
+              fun update(title: String, artist: String, playing: Boolean, metadata: android.media.MediaMetadata? = null,
+                         state: PlaybackState? = null) {
+                  this.title = title.ifBlank { "Nocturne Music" }
+                  this.artist = artist.ifBlank { "Desconocido" }
+                  this.playing = playing
+                  if (metadata != null) session?.setMetadata(metadata)
+                  if (state != null) session?.setPlaybackState(state)
+                  session?.isActive = true
+                  if (playing) {
+                      startForeground(NOTIFICATION_ID, buildNotification())
+                  } else if (Build.VERSION.SDK_INT >= 24) {
+                      stopForeground(STOP_FOREGROUND_DETACH)
+                      (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+                          .notify(NOTIFICATION_ID, buildNotification())
+                  }
+              }
+
+              private fun actionPending(action: String, requestCode: Int): PendingIntent {
+                  val intent = Intent(this, PlaybackService::class.java).apply {
+                      this.action = ACTION
+                      putExtra(EXTRA_ACTION, action)
+                  }
+                  return PendingIntent.getService(this, requestCode, intent,
+                      PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+              }
+
+              private fun buildNotification(): Notification {
+                  val builder = Notification.Builder(this, CHANNEL_ID)
+                      .setContentTitle(title)
+                      .setContentText(artist)
+                      .setSmallIcon(android.R.drawable.ic_media_play)
+                      .setCategory(Notification.CATEGORY_TRANSPORT)
+                      .setVisibility(Notification.VISIBILITY_PUBLIC)
+                      .setOngoing(playing)
+                      .setShowWhen(false)
+                      .addAction(Notification.Action.Builder(
+                          android.R.drawable.ic_media_previous, "Anterior", actionPending("previous", 1)).build())
+                      .addAction(Notification.Action.Builder(
+                          if (playing) android.R.drawable.ic_media_pause else android.R.drawable.ic_media_play,
+                          if (playing) "Pausar" else "Reproducir", actionPending(if (playing) "pause" else "play", 2)).build())
+                      .addAction(Notification.Action.Builder(
+                          android.R.drawable.ic_media_next, "Siguiente", actionPending("next", 3)).build())
+                  session?.sessionToken?.let {
+                      builder.setStyle(Notification.MediaStyle().setMediaSession(it).setShowActionsInCompactView(0, 1, 2))
+                  }
+                  return builder.build()
+              }
+
+              override fun onBind(intent: Intent?) = null
+
+              override fun onDestroy() {
+                  session?.isActive = false
+                  session?.release()
+                  session = null
+                  instance = null
+                  super.onDestroy()
+              }
+          }
 
           class MainActivity : Activity() {
               private lateinit var web: WebView
@@ -115,7 +242,9 @@ jobs:
 
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
-                  configurarMediaSession()
+                  startService(Intent(this, PlaybackService::class.java))
+                  mediaSession = PlaybackService.session!!
+                  PlaybackService.webAction = { accion, valor -> accionWeb(accion, valor) }
                   web = WebView(this)
                   web.addJavascriptInterface(PuenteMedia(), "NocturneNativeMedia")
                   web.settings.javaScriptEnabled = true
@@ -152,23 +281,7 @@ jobs:
                   }
                   setContentView(web)
                   web.loadUrl("https://daniimogollon.github.io/NocturneMusic-/")
-                  if (!tienePermiso()) requestPermissions(arrayOf(permiso), 2)
-                  else intentarImportacionAutomatica()
-              }
-
-              private fun configurarMediaSession() {
-                  mediaSession = MediaSession(this, "NocturneMusic")
-                  mediaSession.setCallback(object : MediaSession.Callback() {
-                      override fun onPlay() = accionWeb("play")
-                      override fun onPause() = accionWeb("pause")
-                      override fun onSkipToNext() = accionWeb("next")
-                      override fun onSkipToPrevious() = accionWeb("previous")
-                      override fun onSeekTo(pos: Long) = accionWeb("seek", pos.toString())
-                  })
-                  mediaSession.setFlags(
-                      MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or
-                      MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS
-                  )
+                  solicitarPermisosIniciales()
               }
 
               private fun accionWeb(accion: String, valor: String = "") {
@@ -201,14 +314,17 @@ jobs:
                                   builder.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, it)
                               }
                           }
-                          mediaSession.setMetadata(builder.build())
-                          actualizarEstado(posicion, duracion, reproduciendo)
+                          val metadata = builder.build()
+                          mediaSession.setMetadata(metadata)
+                          actualizarEstado(posicion, duracion, reproduciendo, metadata, titulo, artista)
                           mediaSession.isActive = true
                       }
                   }
 
                   @JavascriptInterface
-                  fun actualizarEstado(posicion: Double, duracion: Double, reproduciendo: Boolean) {
+                  fun actualizarEstado(posicion: Double, duracion: Double, reproduciendo: Boolean,
+                                       metadata: MediaMetadata? = null, titulo: String = "Nocturne Music",
+                                       artista: String = "Desconocido") {
                       runOnUiThread {
                           val acciones = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
                               PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT or
@@ -220,6 +336,8 @@ jobs:
                                   .setState(estado, pos, if (reproduciendo) 1f else 0f).build()
                           )
                           if (reproduciendo) mediaSession.isActive = true
+                          PlaybackService.instance?.update(titulo, artista, reproduciendo, metadata,
+                              mediaSession.controller.playbackState)
                       }
                   }
               }
@@ -229,6 +347,17 @@ jobs:
                           else Manifest.permission.READ_EXTERNAL_STORAGE
 
               private fun tienePermiso() = checkSelfPermission(permiso) == PackageManager.PERMISSION_GRANTED
+
+              private fun solicitarPermisosIniciales() {
+                  val pendientes = mutableListOf<String>()
+                  if (!tienePermiso()) pendientes.add(permiso)
+                  if (Build.VERSION.SDK_INT >= 33 &&
+                      checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
+                      pendientes.add(Manifest.permission.POST_NOTIFICATIONS)
+                  }
+                  if (pendientes.isNotEmpty()) requestPermissions(pendientes.toTypedArray(), 2)
+                  else intentarImportacionAutomatica()
+              }
 
               private fun pedirPermiso() {
                   if (tienePermiso()) importar() else requestPermissions(arrayOf(permiso), 2)
@@ -354,10 +483,7 @@ jobs:
               }
 
               override fun onDestroy() {
-                  if (::mediaSession.isInitialized) {
-                      mediaSession.isActive = false
-                      mediaSession.release()
-                  }
+                  PlaybackService.webAction = null
                   super.onDestroy()
               }
 

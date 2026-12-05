@@ -330,7 +330,9 @@ jobs:
                           }
                           val metadata = builder.build()
                           mediaSession.setMetadata(metadata)
-                          actualizarEstado(posicion, duracion, reproduciendo, metadata, titulo, artista)
+                          actualizarEstado(posicion, duracion, reproduciendo)
+                          PlaybackService.instance?.update(titulo, artista, reproduciendo, metadata,
+                              mediaSession.controller.playbackState)
                           mediaSession.isActive = true
                       }
                   }

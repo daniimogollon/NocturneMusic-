@@ -8552,7 +8552,7 @@ gateAuthAlInicio();
 </script>
 
 <script>
-  if ("serviceWorker" in navigator) {
+  if ("serviceWorker" in navigator && !(window.Capacitor && typeof window.Capacitor.isNativePlatform === "function" && window.Capacitor.isNativePlatform())) {
     window.addEventListener("load", function () {
       navigator.serviceWorker.register("./sw.js", { scope: "./" }).then(function (reg) {
         console.log("Nocturne SW listo", reg.scope);

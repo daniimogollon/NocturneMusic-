@@ -4807,7 +4807,11 @@
 
     peticionDB.onsuccess = function(e) {
       baseDatos = e.target.result;
+      window.dispatchEvent(new Event("nocturne:db-ready"));
       cargarCancionesGuardadas();
+    };
+    peticionDB.onerror = function() {
+      window.dispatchEvent(new CustomEvent("nocturne:db-error", { detail: peticionDB.error }));
     };
 
     function guardarCancionEnDB(cancionObj, callback) {
@@ -4918,7 +4922,25 @@
     }
 
     // El puente nativo necesita acceder a la misma rutina de importación de la PWA.
-    window.importarArchivosAudio = importarArchivosAudio;
+    window.importarArchivosAudio = function(fileList) {
+      if (baseDatos) return importarArchivosAudio(fileList);
+      return new Promise(function(resolve, reject) {
+        function listo() {
+          limpiar();
+          importarArchivosAudio(fileList).then(resolve, reject);
+        }
+        function error(event) {
+          limpiar();
+          reject(event.detail || new Error("No se pudo abrir la biblioteca local."));
+        }
+        function limpiar() {
+          window.removeEventListener("nocturne:db-ready", listo);
+          window.removeEventListener("nocturne:db-error", error);
+        }
+        window.addEventListener("nocturne:db-ready", listo, { once: true });
+        window.addEventListener("nocturne:db-error", error, { once: true });
+      });
+    };
 
     function procesarYNuevaCancion(file, titulo, artista, portadaBlob) {
       return new Promise(function(resolve, reject) {

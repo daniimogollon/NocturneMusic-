@@ -99,16 +99,25 @@ jobs:
           import android.webkit.WebChromeClient
           import android.webkit.WebView
           import android.webkit.WebViewClient
+          import android.webkit.JavascriptInterface
+          import android.media.MediaMetadata
+          import android.media.session.MediaSession
+          import android.media.session.PlaybackState
+          import android.graphics.BitmapFactory
+          import android.util.Base64
 
           class MainActivity : Activity() {
               private lateinit var web: WebView
+              private lateinit var mediaSession: MediaSession
               private var archivos: ValueCallback<Array<Uri>>? = null
               private var paginaLista = false
               private var importacionAutoLanzada = false
 
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
+                  configurarMediaSession()
                   web = WebView(this)
+                  web.addJavascriptInterface(PuenteMedia(), "NocturneNativeMedia")
                   web.settings.javaScriptEnabled = true
                   web.settings.domStorageEnabled = true
                   web.webViewClient = object : WebViewClient() {
@@ -145,6 +154,74 @@ jobs:
                   web.loadUrl("https://daniimogollon.github.io/NocturneMusic-/")
                   if (!tienePermiso()) requestPermissions(arrayOf(permiso), 2)
                   else intentarImportacionAutomatica()
+              }
+
+              private fun configurarMediaSession() {
+                  mediaSession = MediaSession(this, "NocturneMusic")
+                  mediaSession.setCallback(object : MediaSession.Callback() {
+                      override fun onPlay() = accionWeb("play")
+                      override fun onPause() = accionWeb("pause")
+                      override fun onSkipToNext() = accionWeb("next")
+                      override fun onSkipToPrevious() = accionWeb("previous")
+                      override fun onSeekTo(pos: Long) = accionWeb("seek", pos.toString())
+                  })
+                  mediaSession.setFlags(
+                      MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or
+                      MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS
+                  )
+              }
+
+              private fun accionWeb(accion: String, valor: String = "") {
+                  if (!::web.isInitialized) return
+                  web.post {
+                      web.evaluateJavascript(
+                          "window.nocturneNativeAction && window.nocturneNativeAction('$accion','$valor')",
+                          null
+                      )
+                  }
+              }
+
+              private inner class PuenteMedia {
+                  @JavascriptInterface
+                  fun actualizar(titulo: String, artista: String, album: String, portada: String,
+                                 duracion: Double, posicion: Double, reproduciendo: Boolean) {
+                      runOnUiThread {
+                          val builder = MediaMetadata.Builder()
+                              .putString(MediaMetadata.METADATA_KEY_TITLE, titulo)
+                              .putString(MediaMetadata.METADATA_KEY_ARTIST, artista)
+                              .putString(MediaMetadata.METADATA_KEY_ALBUM, album)
+                              .putLong(MediaMetadata.METADATA_KEY_DURATION,
+                                  if (duracion.isFinite() && duracion > 0) (duracion * 1000).toLong() else 0L)
+                          if (portada.startsWith("data:image/") && portada.contains(",")) {
+                              runCatching {
+                                  val bytes = Base64.decode(portada.substringAfter(","), Base64.DEFAULT)
+                                  BitmapFactory.decodeByteArray(bytes, 0, bytes.size)
+                              }.getOrNull()?.let {
+                                  builder.putBitmap(MediaMetadata.METADATA_KEY_ART, it)
+                                  builder.putBitmap(MediaMetadata.METADATA_KEY_ALBUM_ART, it)
+                              }
+                          }
+                          mediaSession.setMetadata(builder.build())
+                          actualizarEstado(posicion, duracion, reproduciendo)
+                          mediaSession.isActive = true
+                      }
+                  }
+
+                  @JavascriptInterface
+                  fun actualizarEstado(posicion: Double, duracion: Double, reproduciendo: Boolean) {
+                      runOnUiThread {
+                          val acciones = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
+                              PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT or
+                              PlaybackState.ACTION_SKIP_TO_PREVIOUS or PlaybackState.ACTION_SEEK_TO
+                          val pos = if (posicion.isFinite() && posicion >= 0) (posicion * 1000).toLong() else 0L
+                          val estado = if (reproduciendo) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED
+                          mediaSession.setPlaybackState(
+                              PlaybackState.Builder().setActions(acciones)
+                                  .setState(estado, pos, if (reproduciendo) 1f else 0f).build()
+                          )
+                          if (reproduciendo) mediaSession.isActive = true
+                      }
+                  }
               }
 
               private val permiso
@@ -274,6 +351,14 @@ jobs:
                   }
                   archivos?.onReceiveValue(lista)
                   archivos = null
+              }
+
+              override fun onDestroy() {
+                  if (::mediaSession.isInitialized) {
+                      mediaSession.isActive = false
+                      mediaSession.release()
+                  }
+                  super.onDestroy()
               }
 
               @Deprecated("Deprecated in Java")

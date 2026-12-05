@@ -65,6 +65,44 @@ class NocturneMediaPlugin : Plugin() {
     }
 
     @PluginMethod
+    fun solicitarPermisoBiblioteca(call: PluginCall) {
+        val alias = if (Build.VERSION.SDK_INT >= 33) "audio" else "audioLegacy"
+        if (getPermissionState(alias) == PermissionState.GRANTED) {
+            val result = JSObject()
+            result.put("granted", true)
+            call.resolve(result)
+            return
+        }
+        requestPermissionForAlias(alias, call, "libraryPermissionResult")
+    }
+
+    @PermissionCallback
+    private fun libraryPermissionResult(call: PluginCall) {
+        val alias = if (Build.VERSION.SDK_INT >= 33) "audio" else "audioLegacy"
+        val result = JSObject()
+        result.put("granted", getPermissionState(alias) == PermissionState.GRANTED)
+        call.resolve(result)
+    }
+
+    @PluginMethod
+    fun solicitarPermisoNotificaciones(call: PluginCall) {
+        if (Build.VERSION.SDK_INT < 33 || getPermissionState("notifications") == PermissionState.GRANTED) {
+            val result = JSObject()
+            result.put("granted", true)
+            call.resolve(result)
+            return
+        }
+        requestPermissionForAlias("notifications", call, "notificationPermissionResult")
+    }
+
+    @PermissionCallback
+    private fun notificationPermissionResult(call: PluginCall) {
+        val result = JSObject()
+        result.put("granted", Build.VERSION.SDK_INT < 33 || getPermissionState("notifications") == PermissionState.GRANTED)
+        call.resolve(result)
+    }
+
+    @PluginMethod
     fun actualizar(call: PluginCall) {
         val title = call.getString("title") ?: "NocturneMusic"
         val artist = call.getString("artist") ?: "Desconocido"

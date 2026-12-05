@@ -98,6 +98,24 @@ jobs:
       - name: Crear proyecto Android de Capacitor
         run: npx cap add android
 
+      - name: Preparar instalación paralela sin tocar la app existente
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+          p = Path("android/app/build.gradle")
+          s = p.read_text()
+          s2, count = re.subn(r'applicationId\s+"com\\.dani\\.nocturne"', 'applicationId "com.dani.nocturne.beta"', s, count=1)
+          assert count == 1, "No se encontró exactamente el applicationId esperado"
+          p.write_text(s2)
+          labels = Path("android/app/src/main/res/values/strings.xml")
+          if labels.exists():
+              t = labels.read_text()
+              t = re.sub(r'(<string name="app_name">).*?(</string>)', r'\\1NocturneMusic Beta\\2', t, count=1)
+              labels.write_text(t)
+          print("Paquete paralelo: com.dani.nocturne.beta")
+          PY
+
       - name: Integrar Media3, permisos e importación nativa
         run: |
           chmod +x scripts/prepare-capacitor-android.sh

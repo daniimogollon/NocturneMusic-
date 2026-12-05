@@ -68,7 +68,6 @@ public class MainActivity extends BridgeActivity {
     }
 }
 JAVA
-JAVA
 
 cp android-native/NocturneMediaPlugin.kt "$JAVA_DIR/NocturneMediaPlugin.kt"
 cp android-native/native-bridge.js www/native-bridge.js

@@ -4839,7 +4839,7 @@
       var files = Array.from(fileList || []).filter(function(file) {
         return file.type.startsWith('audio/') || /\.(mp3|wav|ogg|m4a|flac|aac|wma)$/i.test(file.name);
       });
-      if (!files.length) throw new Error("No se encontraron archivos de audio.");
+      if (!files.length) return 0;
 
       var importadas = 0;
       for (var i = 0; i < files.length; i++) {

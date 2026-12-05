@@ -181,7 +181,7 @@ jobs:
                   }
               }
 
-              private inner class PuenteMedia {
+              inner class PuenteMedia {
                   @JavascriptInterface
                   fun actualizar(titulo: String, artista: String, album: String, portada: String,
                                  duracion: Double, posicion: Double, reproduciendo: Boolean) {

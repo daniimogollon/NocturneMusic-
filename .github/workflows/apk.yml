@@ -103,6 +103,8 @@ jobs:
           class MainActivity : Activity() {
               private lateinit var web: WebView
               private var archivos: ValueCallback<Array<Uri>>? = null
+              private var paginaLista = false
+              private var importacionAutoLanzada = false
 
               override fun onCreate(savedInstanceState: Bundle?) {
                   super.onCreate(savedInstanceState)
@@ -117,7 +119,9 @@ jobs:
                           return true
                       }
                       override fun onPageFinished(view: WebView, url: String) {
+                          paginaLista = true
                           view.evaluateJavascript(BOTON, null)
+                          intentarImportacionAutomatica()
                       }
                   }
                   ServiceWorkerController.getInstance().setServiceWorkerClient(object : ServiceWorkerClient() {
@@ -140,6 +144,8 @@ jobs:
                   }
                   setContentView(web)
                   web.loadUrl("https://daniimogollon.github.io/NocturneMusic-/")
+                  if (!tienePermiso()) requestPermissions(arrayOf(permiso), 2)
+                  else intentarImportacionAutomatica()
               }
 
               private val permiso
@@ -153,10 +159,19 @@ jobs:
               }
 
               override fun onRequestPermissionsResult(code: Int, permisos: Array<out String>, resultados: IntArray) {
-                  if (code == 2 && tienePermiso()) importar()
+                  super.onRequestPermissionsResult(code, permisos, resultados)
+                  if (code == 2 && tienePermiso()) intentarImportacionAutomatica()
               }
 
-              private fun importar() = web.evaluateJavascript("window.nocturneImportar()", null)
+              private fun intentarImportacionAutomatica() {
+                  if (!paginaLista || !tienePermiso() || importacionAutoLanzada) return
+                  importacionAutoLanzada = true
+                  importar(true)
+              }
+
+              private fun importar(silencioso: Boolean = false) {
+                  web.evaluateJavascript("window.nocturneImportar($silencioso)", null)
+              }
 
               // Le entrega a tu web la lista de canciones y cada archivo
               private fun musica(url: Uri): WebResourceResponse? {
@@ -198,7 +213,7 @@ jobs:
                 b.textContent = '📲 Importar del teléfono';
                 b.onclick = function(){ location.href = 'nocturne://permiso'; };
                 fila.appendChild(b);
-                window.nocturneImportar = async function(){
+                window.nocturneImportar = async function(silencioso){
                   if (b.disabled) return;
                   b.disabled = true;
                   try {
@@ -209,10 +224,9 @@ jobs:
                     var nuevas = lista.filter(function(c){ return hechas.indexOf(c.id) < 0; });
 
                     if (!nuevas.length) {
-                      alert('No hay canciones nuevas.');
+                      if (!silencioso) alert('No hay canciones nuevas.');
                       return;
                     }
-                    if (!confirm('¿Importar ' + nuevas.length + ' canciones?')) return;
 
                     var total = 0;
                     for (var i = 0; i < nuevas.length; i++) {
@@ -235,7 +249,7 @@ jobs:
                       total += cantidad;
                     }
 
-                    alert('¡Se importaron ' + total + ' canciones!');
+                    if (!silencioso) alert('¡Se importaron ' + total + ' canciones!');
                   } catch (e) {
                     console.error(e);
                     alert('Error al importar: ' + e.message + '. Las canciones ya guardadas quedaron registradas; puedes reintentar las pendientes.');

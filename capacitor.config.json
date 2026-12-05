@@ -1,0 +1,8 @@
+{
+  "appId": "com.dani.nocturne",
+  "appName": "NocturneMusic",
+  "webDir": "www",
+  "android": {
+    "allowMixedContent": false
+  }
+}

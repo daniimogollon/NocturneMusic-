@@ -1,0 +1,59 @@
+name: Crear APK con Capacitor
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - feature/capacitor-native-android
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configurar Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Configurar Java
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+
+      - name: Instalar dependencias
+        run: npm install
+
+      - name: Configurar Gradle compatible con Android
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+
+      - name: Preparar archivos web locales
+        run: |
+          mkdir -p www
+          cp index.html manifest.webmanifest sw.js icon-192.png icon-512.png apple-touch-icon.png www/
+
+      - name: Crear proyecto Android de Capacitor
+        run: npx cap add android
+
+      - name: Integrar Media3, permisos e importación nativa
+        run: |
+          chmod +x scripts/prepare-capacitor-android.sh
+          ./scripts/prepare-capacitor-android.sh
+
+      - name: Sincronizar Capacitor
+        run: npx cap sync android
+
+      - name: Compilar APK
+        run: |
+          cd android
+          gradle assembleDebug --no-daemon
+
+      - name: Subir APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: NocturneMusic-capacitor-apk
+          path: android/app/build/outputs/apk/debug/app-debug.apk

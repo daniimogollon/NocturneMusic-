@@ -54,7 +54,10 @@
           for (var j = 0; j < binary.length; j++) bytes[j] = binary.charCodeAt(j);
           var file = new File([new Blob([bytes], { type: song.tipo || "audio/mpeg" })],
             song.nombre || "audio-" + song.id, { type: song.tipo || "audio/mpeg" });
-          var count = await importarArchivosAudio([file]);
+          if (typeof window.importarArchivosAudio !== "function") {
+            throw new Error("No está disponible la función de importación de Nocturne.");
+          }
+          var count = await window.importarArchivosAudio([file]);
           if (count !== 1) throw new Error("No se confirmó el guardado de " + file.name);
           hechas.push(Number(song.id));
           localStorage.setItem("nocturneImportadas", JSON.stringify(hechas));

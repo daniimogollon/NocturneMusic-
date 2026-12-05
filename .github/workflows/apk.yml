@@ -117,8 +117,6 @@ jobs:
           import android.media.MediaMetadata
           import android.media.session.MediaSession
           import android.media.session.PlaybackState
-          import android.media.session.MediaSessionManager
-          import android.media.session.MediaSession
           import android.graphics.BitmapFactory
           import android.util.Base64
 

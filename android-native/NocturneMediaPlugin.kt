@@ -3,12 +3,10 @@ package com.dani.nocturne
 import android.Manifest
 import android.content.ContentUris
 import android.content.Intent
-import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Looper
 import android.provider.MediaStore
 import android.util.Base64
-import androidx.core.content.ContextCompat
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
@@ -19,18 +17,19 @@ import com.getcapacitor.JSObject
 import com.getcapacitor.Plugin
 import com.getcapacitor.PluginCall
 import com.getcapacitor.PluginMethod
-import com.getcapacitor.Permission
 import com.getcapacitor.annotation.CapacitorPlugin
+import com.getcapacitor.annotation.Permission
+import com.getcapacitor.PermissionState
 import com.getcapacitor.annotation.PermissionCallback
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
-import org.json.JSONArray
 
 @CapacitorPlugin(
     name = "NocturneNativeMedia",
     permissions = [
         Permission(alias = "notifications", strings = [Manifest.permission.POST_NOTIFICATIONS]),
-        Permission(alias = "audio", strings = [Manifest.permission.READ_MEDIA_AUDIO, Manifest.permission.READ_EXTERNAL_STORAGE])
+        Permission(alias = "audio", strings = [Manifest.permission.READ_MEDIA_AUDIO]),
+        Permission(alias = "audioLegacy", strings = [Manifest.permission.READ_EXTERNAL_STORAGE])
     ]
 )
 class NocturneMediaPlugin : Plugin() {
@@ -48,20 +47,20 @@ class NocturneMediaPlugin : Plugin() {
             instance?.notifyListeners("mediaAction", event)
         }
         val intent = Intent(context, PlaybackService::class.java)
-        ContextCompat.startForegroundService(context, intent)
+        context.startService(intent)
     }
 
     @PluginMethod
     fun solicitarPermisos(call: PluginCall) {
-        val aliases = if (Build.VERSION.SDK_INT >= 33) arrayOf("notifications", "audio") else arrayOf("audio")
+        val aliases = if (Build.VERSION.SDK_INT >= 33) arrayOf("notifications", "audio") else arrayOf("audioLegacy")
         requestPermissionForAliases(aliases, call, "permissionResult")
     }
 
     @PermissionCallback
     private fun permissionResult(call: PluginCall) {
         val result = JSObject()
-        result.put("notifications", if (Build.VERSION.SDK_INT >= 33) getPermissionState("notifications").toString() == "granted" else true)
-        result.put("audio", getPermissionState("audio").toString() == "granted")
+        result.put("notifications", if (Build.VERSION.SDK_INT >= 33) getPermissionState("notifications") == PermissionState.GRANTED else true)
+        result.put("audio", getPermissionState(if (Build.VERSION.SDK_INT >= 33) "audio" else "audioLegacy") == PermissionState.GRANTED)
         call.resolve(result)
     }
 
@@ -91,7 +90,7 @@ class NocturneMediaPlugin : Plugin() {
 
     @PluginMethod
     fun listarCanciones(call: PluginCall) {
-        if (getPermissionState("audio").toString() != "granted") {
+        if (getPermissionState(if (Build.VERSION.SDK_INT >= 33) "audio" else "audioLegacy") != PermissionState.GRANTED) {
             call.reject("Primero concede permiso para acceder a los archivos de audio.")
             return
         }
@@ -209,7 +208,7 @@ class NocturneWebPlayer : SimpleBasePlayer(Looper.getMainLooper()) {
         artwork?.let { metadataBuilder.setArtworkData(it, androidx.media3.common.MediaMetadata.PICTURE_TYPE_FRONT_COVER) }
         val metadata = metadataBuilder.build()
         val item = MediaItem.Builder().setMediaId("nocturne-current-track").setMediaMetadata(metadata).build()
-        val itemData = MediaItemData.Builder("nocturne-current-track")
+        val itemData = SimpleBasePlayer.MediaItemData.Builder("nocturne-current-track")
             .setMediaItem(item).setMediaMetadata(metadata)
             .setDurationUs(if (durationMs > 0) durationMs * 1000 else androidx.media3.common.C.TIME_UNSET)
             .setIsSeekable(durationMs > 0).build()

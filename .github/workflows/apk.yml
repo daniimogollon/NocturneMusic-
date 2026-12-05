@@ -191,6 +191,17 @@ jobs:
                   }
               }
 
+              fun updatePlaybackState(playing: Boolean, state: PlaybackState?) {
+                  this.playing = playing
+                  if (state != null) session?.setPlaybackState(state)
+                  if (playing) startForeground(NOTIFICATION_ID, buildNotification())
+                  else if (Build.VERSION.SDK_INT >= 24) {
+                      stopForeground(STOP_FOREGROUND_DETACH)
+                      (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+                          .notify(NOTIFICATION_ID, buildNotification())
+                  }
+              }
+
               private fun actionPending(action: String, requestCode: Int): PendingIntent {
                   val intent = Intent(this, PlaybackService::class.java).apply {
                       this.action = ACTION
@@ -216,6 +227,9 @@ jobs:
                           if (playing) "Pausar" else "Reproducir", actionPending(if (playing) "pause" else "play", 2)).build())
                       .addAction(Notification.Action.Builder(
                           android.R.drawable.ic_media_next, "Siguiente", actionPending("next", 3)).build())
+                  session?.controller?.metadata?.getBitmap(MediaMetadata.METADATA_KEY_ART)?.let {
+                      builder.setLargeIcon(it)
+                  }
                   session?.sessionToken?.let {
                       builder.setStyle(Notification.MediaStyle().setMediaSession(it).setShowActionsInCompactView(0, 1, 2))
                   }
@@ -322,9 +336,7 @@ jobs:
                   }
 
                   @JavascriptInterface
-                  fun actualizarEstado(posicion: Double, duracion: Double, reproduciendo: Boolean,
-                                       metadata: MediaMetadata? = null, titulo: String = "Nocturne Music",
-                                       artista: String = "Desconocido") {
+                  fun actualizarEstado(posicion: Double, duracion: Double, reproduciendo: Boolean) {
                       runOnUiThread {
                           val acciones = PlaybackState.ACTION_PLAY or PlaybackState.ACTION_PAUSE or
                               PlaybackState.ACTION_PLAY_PAUSE or PlaybackState.ACTION_SKIP_TO_NEXT or
@@ -336,7 +348,7 @@ jobs:
                                   .setState(estado, pos, if (reproduciendo) 1f else 0f).build()
                           )
                           if (reproduciendo) mediaSession.isActive = true
-                          PlaybackService.instance?.update(titulo, artista, reproduciendo, metadata,
+                          PlaybackService.instance?.updatePlaybackState(reproduciendo,
                               mediaSession.controller.playbackState)
                       }
                   }

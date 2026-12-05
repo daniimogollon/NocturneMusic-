@@ -113,7 +113,7 @@ class NocturneMediaPlugin : Plugin() {
 
     @PluginMethod
     fun leerAudio(call: PluginCall) {
-        if (getPermissionState("audio").toString() != "granted") {
+        if (getPermissionState(if (Build.VERSION.SDK_INT >= 33) "audio" else "audioLegacy") != PermissionState.GRANTED) {
             call.reject("No hay permiso para leer audio.")
             return
         }

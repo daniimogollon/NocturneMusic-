@@ -214,28 +214,31 @@ jobs:
                     }
                     if (!confirm('¿Importar ' + nuevas.length + ' canciones?')) return;
 
-                    var archivos = [];
-                    var ids = [];
+                    var total = 0;
                     for (var i = 0; i < nuevas.length; i++) {
                       var c = nuevas[i];
-                      b.textContent = 'Leyendo ' + (i + 1) + ' de ' + nuevas.length;
+                      b.textContent = 'Importando ' + (i + 1) + ' de ' + nuevas.length;
+
                       var respuestaAudio = await fetch('https://nocturne.local/audio/' + c.id);
                       if (!respuestaAudio.ok) throw new Error('No se pudo leer: ' + c.nombre);
+
                       var datos = await respuestaAudio.blob();
-                      archivos.push(new File([datos], c.nombre, { type: c.tipo || 'audio/mpeg' }));
-                      ids.push(c.id);
+                      var archivo = new File([datos], c.nombre, {
+                        type: c.tipo || 'audio/mpeg'
+                      });
+
+                      var cantidad = await importarArchivosAudio([archivo]);
+                      if (cantidad !== 1) throw new Error('No se confirmó el guardado de: ' + c.nombre);
+
+                      hechas.push(c.id);
+                      localStorage.setItem('nocturneImportadas', JSON.stringify(hechas));
+                      total += cantidad;
                     }
 
-                    b.textContent = 'Guardando canciones...';
-                    var cantidad = await importarArchivosAudio(archivos);
-                    localStorage.setItem(
-                      'nocturneImportadas',
-                      JSON.stringify(hechas.concat(ids.slice(0, cantidad)))
-                    );
-                    alert('¡Se importaron ' + cantidad + ' canciones!');
+                    alert('¡Se importaron ' + total + ' canciones!');
                   } catch (e) {
                     console.error(e);
-                    alert('Error al importar: ' + e.message);
+                    alert('Error al importar: ' + e.message + '. Las canciones ya guardadas quedaron registradas; puedes reintentar las pendientes.');
                   } finally {
                     b.disabled = false;
                     b.textContent = '📲 Importar del teléfono';

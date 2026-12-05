@@ -2,6 +2,9 @@ name: Crear APK con Capacitor
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - feature/capacitor-native-android
 
 jobs:
   apk:
@@ -13,7 +16,6 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
 
       - name: Configurar Java
         uses: actions/setup-java@v4

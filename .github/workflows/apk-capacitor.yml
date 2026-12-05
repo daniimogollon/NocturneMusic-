@@ -37,6 +37,41 @@ jobs:
           mkdir -p www
           cp index.html manifest.webmanifest sw.js icon-192.png icon-512.png apple-touch-icon.png www/
 
+      - name: Validar sintaxis JavaScript
+        run: |
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          import subprocess
+          class Scripts(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.items = []
+                  self.current = None
+              def handle_starttag(self, tag, attrs):
+                  if tag.lower() == "script":
+                      self.current = []
+              def handle_data(self, data):
+                  if self.current is not None:
+                      self.current.append(data)
+              def handle_endtag(self, tag):
+                  if tag.lower() == "script" and self.current is not None:
+                      self.items.append("".join(self.current))
+                      self.current = None
+          parser = Scripts()
+          parser.feed(Path("www/index.html").read_text(encoding="utf-8"))
+          checked = 0
+          for i, source in enumerate(parser.items):
+              if not source.strip():
+                  continue
+              path = Path(f"/tmp/nocturne-inline-{i}.js")
+              path.write_text(source, encoding="utf-8")
+              subprocess.run(["node", "--check", str(path)], check=True)
+              checked += 1
+          print(f"JavaScript inline validado: {checked} bloques")
+          PY
+          node --check android-native/native-bridge.js
+
       - name: Crear proyecto Android de Capacitor
         run: npx cap add android
 

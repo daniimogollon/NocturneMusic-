@@ -20,7 +20,7 @@ Probar una envoltura Android con Capacitor sin modificar `main` ni perder la ver
 
 ## Experimento Capacitor actual
 - Dependencias fijadas a Capacitor 8.6.3.
-- `capacitor.config.ts` usa `com.dani.nocturne` y `www`.
+- `capacitor.config.json` usa `com.dani.nocturne` y `www`.
 - `.github/workflows/apk-capacitor.yml` copia el HTML y recursos web a `www`, genera Android con `npx cap add android`, sincroniza y compila un APK.
 - Este primer scaffold NO integra todavía el servicio Media3 ni la importación nativa de archivos de audio. No asumir que Capacitor por sí solo crea una notificación multimedia: hace falta integrar un servicio/sesión Android o un plugin compatible.
 

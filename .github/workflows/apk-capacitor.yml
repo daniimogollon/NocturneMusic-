@@ -118,6 +118,22 @@ jobs:
           print("Integración nativa, permisos, puente online y MediaSession verificados")
           PY
 
+      - name: Comprobar respuesta del Worker online sin modificarlo
+        continue-on-error: true
+        run: |
+          curl --fail --silent --show-error --location --max-time 25 \
+            "https://puente-nocturne.dannylab.workers.dev/?q=Mac%20DeMarco" \
+            -o /tmp/nocturne-worker.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          data = json.loads(Path("/tmp/nocturne-worker.json").read_text())
+          songs = data.get("canciones") if isinstance(data, dict) else None
+          assert isinstance(songs, list), "El Worker no devolvió el arreglo canciones esperado"
+          assert songs and (songs[0].get("id") or songs[0].get("videoId")), "El Worker no devolvió resultados para la búsqueda de prueba"
+          print(f"Worker online OK: {len(songs)} resultados")
+          PY
+
       - name: Sincronizar Capacitor
         run: npx cap sync android
 

@@ -120,8 +120,7 @@ jobs:
                       }
                       override fun onPageFinished(view: WebView, url: String) {
                           paginaLista = true
-                          view.evaluateJavascript(BOTON, null)
-                          intentarImportacionAutomatica()
+                          view.evaluateJavascript(BOTON) { intentarImportacionAutomatica() }
                       }
                   }
                   ServiceWorkerController.getInstance().setServiceWorkerClient(object : ServiceWorkerClient() {
@@ -207,12 +206,14 @@ jobs:
               private val BOTON = """
               (function(){
                 var fila = document.getElementById('filaOrdenExport');
-                if (!fila || document.getElementById('btnTelefono')) return;
-                var b = document.createElement('button');
-                b.id = 'btnTelefono'; b.type = 'button'; b.className = 'btn-util';
-                b.textContent = '📲 Importar del teléfono';
-                b.onclick = function(){ location.href = 'nocturne://permiso'; };
-                fila.appendChild(b);
+                var b = document.getElementById('btnTelefono');
+                if (!b) {
+                  b = document.createElement('button');
+                  b.id = 'btnTelefono'; b.type = 'button'; b.className = 'btn-util';
+                  b.textContent = '📲 Importar del teléfono';
+                  b.onclick = function(){ location.href = 'nocturne://permiso'; };
+                  if (fila) fila.appendChild(b);
+                }
                 window.nocturneImportar = async function(silencioso){
                   if (b.disabled) return;
                   b.disabled = true;

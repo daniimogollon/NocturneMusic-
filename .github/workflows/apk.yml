@@ -361,14 +361,21 @@ jobs:
               private fun tienePermiso() = checkSelfPermission(permiso) == PackageManager.PERMISSION_GRANTED
 
               private fun solicitarPermisosIniciales() {
-                  val pendientes = mutableListOf<String>()
-                  if (!tienePermiso()) pendientes.add(permiso)
+                  // Android 13+: pedir notificaciones primero, en un diálogo independiente.
                   if (Build.VERSION.SDK_INT >= 33 &&
                       checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                      pendientes.add(Manifest.permission.POST_NOTIFICATIONS)
+                      requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 3)
+                      return
                   }
-                  if (pendientes.isNotEmpty()) requestPermissions(pendientes.toTypedArray(), 2)
-                  else intentarImportacionAutomatica()
+                  solicitarPermisoAudioInicial()
+              }
+
+              private fun solicitarPermisoAudioInicial() {
+                  if (!tienePermiso()) {
+                      requestPermissions(arrayOf(permiso), 2)
+                  } else {
+                      intentarImportacionAutomatica()
+                  }
               }
 
               private fun pedirPermiso() {
@@ -377,7 +384,12 @@ jobs:
 
               override fun onRequestPermissionsResult(code: Int, permisos: Array<out String>, resultados: IntArray) {
                   super.onRequestPermissionsResult(code, permisos, resultados)
-                  if (code == 2 && tienePermiso()) intentarImportacionAutomatica()
+                  if (code == 3) {
+                      // Aunque se rechacen las notificaciones, continuar con el permiso de música.
+                      solicitarPermisoAudioInicial()
+                  } else if (code == 2 && tienePermiso()) {
+                      intentarImportacionAutomatica()
+                  }
               }
 
               private fun intentarImportacionAutomatica() {

@@ -41,8 +41,8 @@ jobs:
                   applicationId = "com.dani.nocturne"
                   minSdk = 26
                   targetSdk = 34
-                  versionCode = 1
-                  versionName = "1.0"
+                  versionCode = 2
+                  versionName = "1.1"
               }
               compileOptions {
                   sourceCompatibility = JavaVersion.VERSION_17
@@ -56,6 +56,8 @@ jobs:
           cat > app/src/main/AndroidManifest.xml <<'FIN'
           <manifest xmlns:android="http://schemas.android.com/apk/res/android">
               <uses-permission android:name="android.permission.INTERNET" />
+              <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
+              <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
               <application
                   android:label="Nocturne Music"
                   android:theme="@android:style/Theme.Material.NoActionBar">
@@ -77,7 +79,20 @@ jobs:
           package com.dani.nocturne
 
           import android.app.Activity
+          import android.Manifest
+          import android.content.ContentUris
           import android.content.Intent
+          import android.content.pm.PackageManager
+          import android.os.Build
+          import android.provider.MediaStore
+          import android.webkit.ServiceWorkerClient
+          import android.webkit.ServiceWorkerController
+          import android.webkit.WebResourceRequest
+          import android.webkit.WebResourceResponse
+          import org.json.JSONArray
+          import org.json.JSONObject
+          import java.io.ByteArrayInputStream
+          import java.io.InputStream
           import android.net.Uri
           import android.os.Bundle
           import android.webkit.ValueCallback
@@ -94,7 +109,20 @@ jobs:
                   web = WebView(this)
                   web.settings.javaScriptEnabled = true
                   web.settings.domStorageEnabled = true
-                  web.webViewClient = WebViewClient()
+                  web.webViewClient = object : WebViewClient() {
+                      override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) = musica(request.url)
+                      override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                          if (request.url.scheme != "nocturne") return false
+                          if (request.isForMainFrame) pedirPermiso()
+                          return true
+                      }
+                      override fun onPageFinished(view: WebView, url: String) {
+                          view.evaluateJavascript(BOTON, null)
+                      }
+                  }
+                  ServiceWorkerController.getInstance().setServiceWorkerClient(object : ServiceWorkerClient() {
+                      override fun shouldInterceptRequest(request: WebResourceRequest) = musica(request.url)
+                  })
                   web.webChromeClient = object : WebChromeClient() {
                       // Abre el selector cuando tocas "Elegir música"
                       override fun onShowFileChooser(
@@ -113,6 +141,88 @@ jobs:
                   setContentView(web)
                   web.loadUrl("https://daniimogollon.github.io/NocturneMusic-/")
               }
+
+              private val permiso
+                  get() = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
+                          else Manifest.permission.READ_EXTERNAL_STORAGE
+
+              private fun tienePermiso() = checkSelfPermission(permiso) == PackageManager.PERMISSION_GRANTED
+
+              private fun pedirPermiso() {
+                  if (tienePermiso()) importar() else requestPermissions(arrayOf(permiso), 2)
+              }
+
+              override fun onRequestPermissionsResult(code: Int, permisos: Array<out String>, resultados: IntArray) {
+                  if (code == 2 && tienePermiso()) importar()
+              }
+
+              private fun importar() = web.evaluateJavascript("window.nocturneImportar()", null)
+
+              // Le entrega a tu web la lista de canciones y cada archivo
+              private fun musica(url: Uri): WebResourceResponse? {
+                  if (url.host != "nocturne.local") return null
+                  if (!tienePermiso()) return respuesta("text/plain", ByteArrayInputStream(ByteArray(0)))
+                  val base = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
+                  if (url.path == "/lista") {
+                      val lista = JSONArray()
+                      val columnas = arrayOf(
+                          MediaStore.Audio.Media._ID,
+                          MediaStore.Audio.Media.DISPLAY_NAME,
+                          MediaStore.Audio.Media.MIME_TYPE
+                      )
+                      contentResolver.query(base, columnas, MediaStore.Audio.Media.IS_MUSIC + " != 0", null, null)?.use {
+                          while (it.moveToNext()) {
+                              lista.put(JSONObject().put("id", it.getLong(0)).put("nombre", it.getString(1)).put("tipo", it.getString(2)))
+                          }
+                      }
+                      return respuesta("application/json", ByteArrayInputStream(lista.toString().toByteArray()))
+                  }
+                  val id = url.lastPathSegment?.toLongOrNull() ?: return null
+                  val datos = runCatching { contentResolver.openInputStream(ContentUris.withAppendedId(base, id)) }.getOrNull() ?: return null
+                  return respuesta("application/octet-stream", datos)
+              }
+
+              private fun respuesta(tipo: String, datos: InputStream) = WebResourceResponse(
+                  tipo, null, 200, "OK",
+                  mapOf("Access-Control-Allow-Origin" to "https://daniimogollon.github.io", "Cache-Control" to "no-store"),
+                  datos
+              )
+
+              // El botón que aparece en tu Biblioteca
+              private val BOTON = """
+              (function(){
+                var fila = document.getElementById('filaOrdenExport');
+                if (!fila || document.getElementById('btnTelefono')) return;
+                var b = document.createElement('button');
+                b.id = 'btnTelefono'; b.type = 'button'; b.className = 'btn-util';
+                b.textContent = '📲 Importar del teléfono';
+                b.onclick = function(){ location.href = 'nocturne://permiso'; };
+                fila.appendChild(b);
+                window.nocturneImportar = async function(){
+                  if (b.disabled) return;
+                  b.disabled = true;
+                  try {
+                    var lista = await (await fetch('https://nocturne.local/lista')).json();
+                    var hechas = JSON.parse(localStorage.getItem('nocturneImportadas') || '[]');
+                    var nuevas = lista.filter(function(c){ return hechas.indexOf(c.id) < 0; });
+                    if (!nuevas.length) { alert('No hay canciones nuevas.'); }
+                    else if (confirm('¿Importar ' + nuevas.length + ' canciones?')) {
+                      for (var i = 0; i < nuevas.length; i++) {
+                        var c = nuevas[i];
+                        b.textContent = 'Importando ' + (i + 1) + ' de ' + nuevas.length;
+                        var datos = await (await fetch('https://nocturne.local/audio/' + c.id)).blob();
+                        importarArchivosAudio([new File([datos], c.nombre, { type: c.tipo || 'audio/mpeg' })]);
+                        hechas.push(c.id);
+                        localStorage.setItem('nocturneImportadas', JSON.stringify(hechas));
+                      }
+                      alert('¡Listo!');
+                    }
+                  } catch (e) { alert('No se pudo importar: ' + e.message); }
+                  b.disabled = false;
+                  b.textContent = '📲 Importar del teléfono';
+                };
+              })();
+              """
 
               @Deprecated("Deprecated in Java")
               override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {

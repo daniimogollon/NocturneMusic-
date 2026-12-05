@@ -29,16 +29,17 @@ python3 - <<'PY'
 from pathlib import Path
 p = Path("android/app/src/main/AndroidManifest.xml")
 s = p.read_text()
-permissions = """
-    <uses-permission android:name="android.permission.INTERNET" />
-    <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
-    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" />
-    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
-    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
-"""
-if "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK" not in s:
-    s = s.replace("<application", permissions + "\n    <application", 1)
+permissions = [
+    ('android.permission.INTERNET', ''),
+    ('android.permission.POST_NOTIFICATIONS', ''),
+    ('android.permission.FOREGROUND_SERVICE', ''),
+    ('android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK', ''),
+    ('android.permission.READ_MEDIA_AUDIO', ''),
+    ('android.permission.READ_EXTERNAL_STORAGE', ' android:maxSdkVersion="32"'),
+]
+for name, extra in permissions:
+    if name not in s:
+        s = s.replace("<application", f'    <uses-permission android:name="{name}"{extra} />\\n    <application', 1)
 service = """
         <service
             android:name="com.dani.nocturne.PlaybackService"

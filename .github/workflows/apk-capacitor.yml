@@ -139,16 +139,20 @@ jobs:
           assert not duplicates, f"Permisos duplicados: {duplicates}"
           services = root.find("application").findall("service")
           assert any(s.get(ns + "name") == "com.dani.nocturne.PlaybackService" for s in services), "Falta PlaybackService"
-          main = Path("android/app/src/main/java/com/dani/nocturne/MainActivity.java").read_text()
+          import json
+          app_id = json.loads(Path("capacitor.config.json").read_text())["appId"]
+          main_path = Path("android/app/src/main/java") / app_id.replace(".", "/") / "MainActivity.java"
+          main = main_path.read_text()
           plugin = Path("android/app/src/main/java/com/dani/nocturne/NocturneMediaPlugin.kt").read_text()
           bridge = Path("www/native-bridge.js")
           bridge_text = bridge.read_text()
           html = Path("www/index.html").read_text()
-          assert "registerPlugin(NocturneMediaPlugin.class)" in main, "No se registra el plugin nativo"
+          assert f"package {app_id};" in main, f"MainActivity no pertenece al appId real: {main_path}"
+          assert "import com.dani.nocturne.NocturneMediaPlugin;" in main, "MainActivity no importa el plugin"
+          assert "registerPlugin(NocturneMediaPlugin.class)" in main, "No se registra el plugin en la actividad real"
           assert "solicitarPermisoBiblioteca" in plugin and "READ_MEDIA_AUDIO" in plugin, "Falta el permiso de biblioteca"
           assert bridge.exists() and "./native-bridge.js" in html, "No se carga el puente nativo"
           assert "https://puente-nocturne.dannylab.workers.dev/" in html, "Se perdió el puente Cloudflare original"
-          import json
           config = json.loads(Path("capacitor.config.json").read_text())
           assert config.get("plugins", {}).get("CapacitorHttp", {}).get("enabled") is True, "CapacitorHttp no está habilitado para el puente online"
           assert "window.NocturneOnlineContext" in html and "nocturne:biblioteca-renderizada" in html and 'fetch(PUENTE + "?q="' in html, "No está conectado el buscador online al contexto real de biblioteca"

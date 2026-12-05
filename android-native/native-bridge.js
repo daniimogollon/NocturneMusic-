@@ -128,9 +128,14 @@
         console.warn("Permiso inicial de biblioteca:", error);
       }
     }
-    window.addEventListener("load", function () {
+    function programarPermisoInicial() {
       setTimeout(solicitarPermisoInicial, 1200);
-    }, { once: true });
+    }
+    if (document.readyState === "complete") {
+      programarPermisoInicial();
+    } else {
+      window.addEventListener("load", programarPermisoInicial, { once: true });
+    }
 
     return true;
   }

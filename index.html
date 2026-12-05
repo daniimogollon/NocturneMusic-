@@ -8554,6 +8554,29 @@ gateAuthAlInicio();
         }
       }, 2000);
     });
+
+    // API interna para el puente online: mantiene las variables privadas dentro del reproductor.
+    window.NocturneOnlineContext = {
+      get textoBusqueda() { return textoBusqueda; },
+      get seccionActual() { return seccionActual; },
+      get playlistAbiertaId() { return playlistAbiertaId; },
+      get contenidoBiblioteca() { return contenidoBiblioteca; },
+      get playlists() { return playlists; },
+      guardarPlaylists: guardarPlaylists,
+      verPlaylist: function(id, conservarBusqueda) { return verPlaylist(id, conservarBusqueda); }
+    };
+    var renderizarBibliotecaOriginal = renderizarBiblioteca;
+    renderizarBiblioteca = function() {
+      var resultado = renderizarBibliotecaOriginal.apply(this, arguments);
+      window.dispatchEvent(new Event("nocturne:biblioteca-renderizada"));
+      return resultado;
+    };
+    var verPlaylistOriginal = verPlaylist;
+    verPlaylist = function(id, conservarBusqueda) {
+      var resultado = verPlaylistOriginal.apply(this, arguments);
+      window.dispatchEvent(new CustomEvent("nocturne:playlist-renderizada", { detail: { id: id } }));
+      return resultado;
+    };
 </script>
 
 <script>
@@ -8608,86 +8631,148 @@ gateAuthAlInicio();
 </style>
 <script>
 (function(){
-  var PUENTE = 'https://puente-nocturne.dannylab.workers.dev/';
-  var cache = {}, espera;
-  function el(tag, clase, texto){ var e = document.createElement(tag); if (clase) e.className = clase; if (texto) e.textContent = texto; return e; }
-  function boton(texto, accion){ var b = el('button', '', texto); b.type = 'button'; b.onclick = accion; return b; }
+  "use strict";
+  var PUENTE = "https://puente-nocturne.dannylab.workers.dev/";
+  var ctx = window.NocturneOnlineContext;
+  if (!ctx) { console.error("Nocturne: no se pudo enlazar el contexto del reproductor."); return; }
+  var cache = Object.create(null), espera = null, cajaActiva = null;
 
-  function cerrar(){ var c = document.getElementById('onCaja'); if (c) c.remove(); }
-  function tocar(c){
-    var a = document.getElementById('audio'); if (a) a.pause();
-    cerrar();
-    var caja = el('div'); caja.id = 'onCaja';
-    var f = el('iframe');
-    f.src = 'https://www.youtube.com/embed/' + encodeURIComponent(c.id) + '?autoplay=1&playsinline=1';
-    f.allow = 'autoplay; encrypted-media';
-    f.referrerPolicy = 'strict-origin-when-cross-origin';
-    caja.append(boton('✕ Cerrar', cerrar), f);
-    document.body.appendChild(caja);
+  function el(tag, clase, texto) {
+    var e = document.createElement(tag);
+    if (clase) e.className = clase;
+    if (texto != null) e.textContent = texto;
+    return e;
   }
-  var audio = document.getElementById('audio'); if (audio) audio.addEventListener('play', cerrar);
+  function boton(texto, accion) {
+    var b = el("button", "", texto);
+    b.type = "button";
+    b.addEventListener("click", accion);
+    return b;
+  }
+  function cerrar() {
+    var c = document.getElementById("onCaja");
+    if (c) c.remove();
+    cajaActiva = null;
+  }
+  function tocar(c) {
+    var a = document.getElementById("audio");
+    if (a) a.pause();
+    cerrar();
+    var caja = el("div");
+    caja.id = "onCaja";
+    var f = el("iframe");
+    f.src = "https://www.youtube.com/embed/" + encodeURIComponent(c.id) + "?autoplay=1&playsinline=1";
+    f.allow = "autoplay; encrypted-media";
+    f.referrerPolicy = "strict-origin-when-cross-origin";
+    caja.append(boton("✕ Cerrar", cerrar), f);
+    document.body.appendChild(caja);
+    cajaActiva = caja;
+  }
+  var audio = document.getElementById("audio");
+  if (audio) audio.addEventListener("play", cerrar);
 
-  function menu(c){
-    var fondo = el('div'); fondo.id = 'onMenu';
-    var hoja = el('div'); hoja.appendChild(el('b', '', 'Agregar a playlist'));
-    function guardar(pl){
+  function menu(c) {
+    var fondo = el("div");
+    fondo.id = "onMenu";
+    var hoja = el("div");
+    hoja.appendChild(el("b", "", "Agregar a playlist"));
+    function guardar(pl) {
       pl.online = pl.online || [];
       if (!pl.online.some(function(x){ return x.id === c.id; })) pl.online.push(c);
-      guardarPlaylists(); fondo.remove(); alert('Agregada a «' + pl.nombre + '»');
+      ctx.guardarPlaylists();
+      fondo.remove();
+      alert("Agregada a «" + (pl.nombre || "Playlist") + "»");
     }
-    playlists.forEach(function(pl){ hoja.appendChild(boton(pl.nombre || 'Playlist', function(){ guardar(pl); })); });
-    hoja.appendChild(boton('+ Nueva playlist', function(){
-      var n = (prompt('Nombre de la playlist:') || '').trim(); if (!n) return;
-      var pl = { id: Date.now(), nombre: n, cancionesIds: [] }; playlists.push(pl); guardar(pl);
+    ctx.playlists.forEach(function(pl) {
+      hoja.appendChild(boton(pl.nombre || "Playlist", function(){ guardar(pl); }));
+    });
+    hoja.appendChild(boton("+ Nueva playlist", function() {
+      var n = (prompt("Nombre de la playlist:") || "").trim();
+      if (!n) return;
+      var pl = { id: Date.now(), nombre: n, cancionesIds: [] };
+      ctx.playlists.push(pl);
+      guardar(pl);
     }));
-    hoja.appendChild(boton('Cancelar', function(){ fondo.remove(); }));
-    fondo.appendChild(hoja); document.body.appendChild(fondo);
+    hoja.appendChild(boton("Cancelar", function(){ fondo.remove(); }));
+    fondo.appendChild(hoja);
+    document.body.appendChild(fondo);
+  }
+  function fila(c, textoBoton, accion) {
+    var d = el("div", "on-fila");
+    var i = el("img");
+    var t = el("div", "on-info", c.titulo);
+    i.src = c.portada || "";
+    i.alt = "";
+    i.onerror = function(){ i.style.visibility = "hidden"; };
+    t.appendChild(el("small", "", c.detalle || ""));
+    t.addEventListener("click", function(){ tocar(c); });
+    d.append(i, t, boton(textoBoton, accion));
+    return d;
+  }
+  function normalizar(lista) {
+    if (!Array.isArray(lista)) return [];
+    return lista.map(function(c) {
+      c = c || {};
+      return {
+        id: String(c.id || c.videoId || c.video_id || ""),
+        titulo: c.titulo || c.title || c.name || "Canción",
+        detalle: c.detalle || c.artista || c.artist || c.channel || "",
+        portada: c.portada || c.thumbnail || c.thumbnailUrl || c.image || ""
+      };
+    }).filter(function(c){ return !!c.id; });
   }
 
-  function fila(c, textoBoton, accion){
-    var d = el('div', 'on-fila'), i = el('img'), t = el('div', 'on-info', c.titulo);
-    i.src = c.portada; i.alt = ''; t.appendChild(el('small', '', c.detalle)); t.onclick = function(){ tocar(c); };
-    d.append(i, t, boton(textoBoton, accion)); return d;
-  }
-
-  // 1. El buscador de siempre ahora también muestra resultados online
-  var renderAntes = window.renderizarBiblioteca;
-  window.renderizarBiblioteca = function(){
-    renderAntes.apply(this, arguments);
+  function pintarBiblioteca() {
     clearTimeout(espera);
-    var q = textoBusqueda;
-    if (seccionActual !== 'todas' || playlistAbiertaId || q.length < 2) return;
-    var zona = el('div'); contenidoBiblioteca.appendChild(zona);
-    function pintar(lista){
-      zona.replaceChildren(el('div', 'on-t', lista.length ? '🌐 Canciones online' : 'Sin resultados online'));
-      lista.forEach(function(c){ zona.appendChild(fila(c, '+', function(){ menu(c); })); });
+    var q = String(ctx.textoBusqueda || "").trim();
+    if (ctx.seccionActual !== "todas" || ctx.playlistAbiertaId || q.length < 2) return;
+    var zona = el("div");
+    ctx.contenidoBiblioteca.appendChild(zona);
+    function pintar(lista) {
+      if (!zona.isConnected) return;
+      zona.replaceChildren(el("div", "on-t", lista.length ? "🌐 Canciones online" : "Sin resultados online"));
+      lista.forEach(function(c){ zona.appendChild(fila(c, "+", function(){ menu(c); })); });
     }
-    if (cache[q]) return pintar(cache[q]);
-    zona.textContent = 'Buscando online…';
-    espera = setTimeout(function(){
-      fetch(PUENTE + '?q=' + encodeURIComponent(q))
-        .then(function(r){ return r.json(); })
-        .then(function(d){ if (d.error) throw new Error(d.error); cache[q] = d.canciones; pintar(d.canciones); })
-        .catch(function(){ zona.textContent = 'Sin conexión: solo se muestra tu música guardada.'; });
-    }, 600);
-  };
+    if (cache[q]) { pintar(cache[q]); return; }
+    zona.textContent = "Buscando online…";
+    espera = setTimeout(function() {
+      fetch(PUENTE + "?q=" + encodeURIComponent(q), { method: "GET", mode: "cors" })
+        .then(function(r) {
+          if (!r.ok) throw new Error("El puente respondió HTTP " + r.status);
+          return r.json();
+        })
+        .then(function(d) {
+          if (d && d.error) throw new Error(d.error);
+          var canciones = normalizar(d && d.canciones);
+          cache[q] = canciones;
+          pintar(canciones);
+        })
+        .catch(function(error) {
+          console.warn("Puente de música online:", error);
+          if (zona.isConnected) zona.textContent = "No se pudo conectar con el buscador online. Tu música local sigue disponible.";
+        });
+    }, 500);
+  }
 
-  // 2. Cada playlist muestra también sus canciones online
-  var verAntes = window.verPlaylist;
-  window.verPlaylist = function(plId){
-    verAntes.apply(this, arguments);
-    var pl = playlists.find(function(p){ return p.id === plId; });
+  function pintarPlaylist(evento) {
+    var plId = evento && evento.detail ? evento.detail.id : ctx.playlistAbiertaId;
+    var pl = ctx.playlists.find(function(p){ return p.id === plId; });
     if (!pl || !pl.online || !pl.online.length) return;
-    var zona = el('div'); zona.appendChild(el('div', 'on-t', '🌐 Online (necesitan internet)'));
-    pl.online.forEach(function(c){
-      zona.appendChild(fila(c, '✕', function(){
-        if (!confirm('¿Quitar «' + c.titulo + '» de la playlist?')) return;
+    var zona = el("div");
+    zona.appendChild(el("div", "on-t", "🌐 Online (necesitan internet)"));
+    pl.online.forEach(function(c) {
+      zona.appendChild(fila(c, "✕", function() {
+        if (!confirm("¿Quitar «" + c.titulo + "» de la playlist?")) return;
         pl.online = pl.online.filter(function(x){ return x.id !== c.id; });
-        guardarPlaylists(); window.verPlaylist(plId, true);
+        ctx.guardarPlaylists();
+        ctx.verPlaylist(plId, true);
       }));
     });
-    contenidoBiblioteca.appendChild(zona);
-  };
+    ctx.contenidoBiblioteca.appendChild(zona);
+  }
+
+  window.addEventListener("nocturne:biblioteca-renderizada", pintarBiblioteca);
+  window.addEventListener("nocturne:playlist-renderizada", pintarPlaylist);
 })();
 </script>
 </body>

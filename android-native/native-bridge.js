@@ -2,8 +2,13 @@
   "use strict";
   function iniciarNocturneNativo() {
     var capacitor = window.Capacitor;
-    var plugins = capacitor && capacitor.Plugins;
-    var native = plugins && plugins.NocturneNativeMedia;
+    if (!capacitor) return false;
+
+    // En Capacitor 8 los plugins nativos personalizados deben registrarse
+    // desde JavaScript; no aparecen automáticamente en Capacitor.Plugins.
+    var native = typeof capacitor.registerPlugin === "function"
+      ? capacitor.registerPlugin("NocturneNativeMedia")
+      : (capacitor.Plugins && capacitor.Plugins.NocturneNativeMedia);
     if (!native) return false;
 
     // Mantiene compatible el puente que ya utiliza el reproductor web.

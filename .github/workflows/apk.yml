@@ -202,24 +202,44 @@ jobs:
                   if (b.disabled) return;
                   b.disabled = true;
                   try {
-                    var lista = await (await fetch('https://nocturne.local/lista')).json();
+                    var respuesta = await fetch('https://nocturne.local/lista');
+                    if (!respuesta.ok) throw new Error('No se pudo consultar la música.');
+                    var lista = await respuesta.json();
                     var hechas = JSON.parse(localStorage.getItem('nocturneImportadas') || '[]');
                     var nuevas = lista.filter(function(c){ return hechas.indexOf(c.id) < 0; });
-                    if (!nuevas.length) { alert('No hay canciones nuevas.'); }
-                    else if (confirm('¿Importar ' + nuevas.length + ' canciones?')) {
-                      for (var i = 0; i < nuevas.length; i++) {
-                        var c = nuevas[i];
-                        b.textContent = 'Importando ' + (i + 1) + ' de ' + nuevas.length;
-                        var datos = await (await fetch('https://nocturne.local/audio/' + c.id)).blob();
-                        importarArchivosAudio([new File([datos], c.nombre, { type: c.tipo || 'audio/mpeg' })]);
-                        hechas.push(c.id);
-                        localStorage.setItem('nocturneImportadas', JSON.stringify(hechas));
-                      }
-                      alert('¡Listo!');
+
+                    if (!nuevas.length) {
+                      alert('No hay canciones nuevas.');
+                      return;
                     }
-                  } catch (e) { alert('No se pudo importar: ' + e.message); }
-                  b.disabled = false;
-                  b.textContent = '📲 Importar del teléfono';
+                    if (!confirm('¿Importar ' + nuevas.length + ' canciones?')) return;
+
+                    var archivos = [];
+                    var ids = [];
+                    for (var i = 0; i < nuevas.length; i++) {
+                      var c = nuevas[i];
+                      b.textContent = 'Leyendo ' + (i + 1) + ' de ' + nuevas.length;
+                      var respuestaAudio = await fetch('https://nocturne.local/audio/' + c.id);
+                      if (!respuestaAudio.ok) throw new Error('No se pudo leer: ' + c.nombre);
+                      var datos = await respuestaAudio.blob();
+                      archivos.push(new File([datos], c.nombre, { type: c.tipo || 'audio/mpeg' }));
+                      ids.push(c.id);
+                    }
+
+                    b.textContent = 'Guardando canciones...';
+                    var cantidad = await importarArchivosAudio(archivos);
+                    localStorage.setItem(
+                      'nocturneImportadas',
+                      JSON.stringify(hechas.concat(ids.slice(0, cantidad)))
+                    );
+                    alert('¡Se importaron ' + cantidad + ' canciones!');
+                  } catch (e) {
+                    console.error(e);
+                    alert('Error al importar: ' + e.message);
+                  } finally {
+                    b.disabled = false;
+                    b.textContent = '📲 Importar del teléfono';
+                  }
                 };
               })();
               """

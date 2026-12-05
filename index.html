@@ -8518,6 +8518,30 @@ gateAuthAlInicio();
     });
 
 
+
+    // Contexto compartido con el buscador online; evita acceder a variables privadas desde otro script.
+    window.NocturneOnlineContext = {
+      get textoBusqueda() { return textoBusqueda; },
+      get seccionActual() { return seccionActual; },
+      get playlistAbiertaId() { return playlistAbiertaId; },
+      get contenidoBiblioteca() { return contenidoBiblioteca; },
+      get playlists() { return playlists; },
+      guardarPlaylists: guardarPlaylists,
+      verPlaylist: function(id, conservarBusqueda) { return verPlaylist(id, conservarBusqueda); }
+    };
+    var nocturneRenderOriginal = renderizarBiblioteca;
+    renderizarBiblioteca = function() {
+      var resultado = nocturneRenderOriginal.apply(this, arguments);
+      window.dispatchEvent(new Event("nocturne:biblioteca-renderizada"));
+      return resultado;
+    };
+    var nocturnePlaylistOriginal = verPlaylist;
+    verPlaylist = function(id, conservarBusqueda) {
+      var resultado = nocturnePlaylistOriginal.apply(this, arguments);
+      window.dispatchEvent(new CustomEvent("nocturne:playlist-renderizada", { detail: { id: id } }));
+      return resultado;
+    };
+
 </script>
 
 <script>
@@ -8572,86 +8596,146 @@ gateAuthAlInicio();
 </style>
 <script>
 (function(){
-  var PUENTE = 'https://puente-nocturne.dannylab.workers.dev/';
-  var cache = {}, espera;
-  function el(tag, clase, texto){ var e = document.createElement(tag); if (clase) e.className = clase; if (texto) e.textContent = texto; return e; }
-  function boton(texto, accion){ var b = el('button', '', texto); b.type = 'button'; b.onclick = accion; return b; }
-
-  function cerrar(){ var c = document.getElementById('onCaja'); if (c) c.remove(); }
-  function tocar(c){
-    var a = document.getElementById('audio'); if (a) a.pause();
-    cerrar();
-    var caja = el('div'); caja.id = 'onCaja';
-    var f = el('iframe');
-    f.src = 'https://www.youtube.com/embed/' + encodeURIComponent(c.id) + '?autoplay=1&playsinline=1';
-    f.allow = 'autoplay; encrypted-media';
-    f.referrerPolicy = 'strict-origin-when-cross-origin';
-    caja.append(boton('✕ Cerrar', cerrar), f);
-    document.body.appendChild(caja);
+  "use strict";
+  var PUENTE = "https://puente-nocturne.dannylab.workers.dev/";
+  var ctx = window.NocturneOnlineContext;
+  var cache = Object.create(null), timer = null;
+  if (!ctx) { console.error("Nocturne: contexto de biblioteca no disponible para búsqueda online."); return; }
+  function el(tag, cls, value) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (value != null) node.textContent = value;
+    return node;
   }
-  var audio = document.getElementById('audio'); if (audio) audio.addEventListener('play', cerrar);
+  function button(value, action) {
+    var node = el("button", "", value);
+    node.type = "button";
+    node.addEventListener("click", action);
+    return node;
+  }
+  function closeOnlinePlayer() {
+    var node = document.getElementById("onCaja");
+    if (node) node.remove();
+  }
+  function normalize(list) {
+    if (!Array.isArray(list)) return [];
+    return list.map(function(item) {
+      item = item || {};
+      return {
+        id: String(item.id || item.videoId || item.video_id || ""),
+        titulo: item.titulo || item.title || item.name || "Canción",
+        detalle: item.detalle || item.artista || item.artist || item.channel || "",
+        portada: item.portada || item.thumbnail || item.thumbnailUrl || item.image || ""
+      };
+    }).filter(function(item) { return !!item.id; });
+  }
+  function playOnline(song) {
+    var audio = document.getElementById("audio");
+    if (audio) audio.pause();
+    closeOnlinePlayer();
+    var panel = el("div");
+    panel.id = "onCaja";
+    var frame = el("iframe");
+    frame.src = "https://www.youtube.com/embed/" + encodeURIComponent(song.id) + "?autoplay=1&playsinline=1";
+    frame.allow = "autoplay; encrypted-media";
+    frame.referrerPolicy = "strict-origin-when-cross-origin";
+    panel.append(button("✕ Cerrar", closeOnlinePlayer), frame);
+    document.body.appendChild(panel);
+  }
+  var audio = document.getElementById("audio");
+  if (audio) audio.addEventListener("play", closeOnlinePlayer);
 
-  function menu(c){
-    var fondo = el('div'); fondo.id = 'onMenu';
-    var hoja = el('div'); hoja.appendChild(el('b', '', 'Agregar a playlist'));
-    function guardar(pl){
+  function playlistMenu(song) {
+    var backdrop = el("div");
+    backdrop.id = "onMenu";
+    var sheet = el("div");
+    sheet.appendChild(el("b", "", "Agregar a playlist"));
+    function save(pl) {
       pl.online = pl.online || [];
-      if (!pl.online.some(function(x){ return x.id === c.id; })) pl.online.push(c);
-      guardarPlaylists(); fondo.remove(); alert('Agregada a «' + pl.nombre + '»');
+      if (!pl.online.some(function(item) { return item.id === song.id; })) pl.online.push(song);
+      ctx.guardarPlaylists();
+      backdrop.remove();
+      alert("Agregada a «" + (pl.nombre || "Playlist") + "»");
     }
-    playlists.forEach(function(pl){ hoja.appendChild(boton(pl.nombre || 'Playlist', function(){ guardar(pl); })); });
-    hoja.appendChild(boton('+ Nueva playlist', function(){
-      var n = (prompt('Nombre de la playlist:') || '').trim(); if (!n) return;
-      var pl = { id: Date.now(), nombre: n, cancionesIds: [] }; playlists.push(pl); guardar(pl);
+    ctx.playlists.forEach(function(pl) {
+      sheet.appendChild(button(pl.nombre || "Playlist", function() { save(pl); }));
+    });
+    sheet.appendChild(button("+ Nueva playlist", function() {
+      var name = (prompt("Nombre de la playlist:") || "").trim();
+      if (!name) return;
+      var pl = { id: Date.now(), nombre: name, cancionesIds: [] };
+      ctx.playlists.push(pl);
+      save(pl);
     }));
-    hoja.appendChild(boton('Cancelar', function(){ fondo.remove(); }));
-    fondo.appendChild(hoja); document.body.appendChild(fondo);
+    sheet.appendChild(button("Cancelar", function() { backdrop.remove(); }));
+    backdrop.appendChild(sheet);
+    document.body.appendChild(backdrop);
   }
-
-  function fila(c, textoBoton, accion){
-    var d = el('div', 'on-fila'), i = el('img'), t = el('div', 'on-info', c.titulo);
-    i.src = c.portada; i.alt = ''; t.appendChild(el('small', '', c.detalle)); t.onclick = function(){ tocar(c); };
-    d.append(i, t, boton(textoBoton, accion)); return d;
+  function row(song, actionText, action) {
+    var item = el("div", "on-fila");
+    var cover = el("img");
+    cover.src = song.portada || "";
+    cover.alt = "";
+    cover.onerror = function() { cover.style.visibility = "hidden"; };
+    var info = el("div", "on-info", song.titulo);
+    info.appendChild(el("small", "", song.detalle));
+    info.addEventListener("click", function() { playOnline(song); });
+    item.append(cover, info, button(actionText, action));
+    return item;
   }
-
-  // 1. El buscador de siempre ahora también muestra resultados online
-  var renderAntes = window.renderizarBiblioteca;
-  window.renderizarBiblioteca = function(){
-    renderAntes.apply(this, arguments);
-    clearTimeout(espera);
-    var q = textoBusqueda;
-    if (seccionActual !== 'todas' || playlistAbiertaId || q.length < 2) return;
-    var zona = el('div'); contenidoBiblioteca.appendChild(zona);
-    function pintar(lista){
-      zona.replaceChildren(el('div', 'on-t', lista.length ? '🌐 Canciones online' : 'Sin resultados online'));
-      lista.forEach(function(c){ zona.appendChild(fila(c, '+', function(){ menu(c); })); });
+  function paintSearch() {
+    clearTimeout(timer);
+    var query = String(ctx.textoBusqueda || "").trim().toLowerCase();
+    if (ctx.seccionActual !== "todas" || ctx.playlistAbiertaId || query.length < 2) return;
+    var host = ctx.contenidoBiblioteca;
+    if (!host) return;
+    var zone = el("div", "on-online-zone");
+    host.appendChild(zone);
+    function paint(list) {
+      if (!zone.isConnected) return;
+      zone.replaceChildren(el("div", "on-t", list.length ? "🌐 Canciones online" : "Sin resultados online"));
+      list.forEach(function(song) {
+        zone.appendChild(row(song, "+", function() { playlistMenu(song); }));
+      });
     }
-    if (cache[q]) return pintar(cache[q]);
-    zona.textContent = 'Buscando online…';
-    espera = setTimeout(function(){
-      fetch(PUENTE + '?q=' + encodeURIComponent(q))
-        .then(function(r){ return r.json(); })
-        .then(function(d){ if (d.error) throw new Error(d.error); cache[q] = d.canciones; pintar(d.canciones); })
-        .catch(function(){ zona.textContent = 'Sin conexión: solo se muestra tu música guardada.'; });
-    }, 600);
-  };
-
-  // 2. Cada playlist muestra también sus canciones online
-  var verAntes = window.verPlaylist;
-  window.verPlaylist = function(plId){
-    verAntes.apply(this, arguments);
-    var pl = playlists.find(function(p){ return p.id === plId; });
-    if (!pl || !pl.online || !pl.online.length) return;
-    var zona = el('div'); zona.appendChild(el('div', 'on-t', '🌐 Online (necesitan internet)'));
-    pl.online.forEach(function(c){
-      zona.appendChild(fila(c, '✕', function(){
-        if (!confirm('¿Quitar «' + c.titulo + '» de la playlist?')) return;
-        pl.online = pl.online.filter(function(x){ return x.id !== c.id; });
-        guardarPlaylists(); window.verPlaylist(plId, true);
+    if (cache[query]) { paint(cache[query]); return; }
+    zone.textContent = "Buscando canciones online…";
+    timer = setTimeout(function() {
+      fetch(PUENTE + "?q=" + encodeURIComponent(query))
+        .then(function(response) {
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          return response.json();
+        })
+        .then(function(data) {
+          if (data && data.error) throw new Error(data.error);
+          var songs = normalize(data && (data.canciones || data.results || data.items));
+          cache[query] = songs;
+          paint(songs);
+        })
+        .catch(function(error) {
+          console.warn("Buscador online Nocturne:", error);
+          if (zone.isConnected) zone.textContent = "No se pudo conectar con el buscador online. Tu biblioteca local sigue disponible.";
+        });
+    }, 450);
+  }
+  function paintPlaylist(event) {
+    var id = event && event.detail ? event.detail.id : ctx.playlistAbiertaId;
+    var pl = ctx.playlists.find(function(item) { return item.id === id; });
+    if (!pl || !pl.online || !pl.online.length || !ctx.contenidoBiblioteca) return;
+    var zone = el("div");
+    zone.appendChild(el("div", "on-t", "🌐 Canciones online (requieren internet)"));
+    pl.online.forEach(function(song) {
+      zone.appendChild(row(song, "✕", function() {
+        if (!confirm("¿Quitar «" + song.titulo + "» de la playlist?")) return;
+        pl.online = pl.online.filter(function(item) { return item.id !== song.id; });
+        ctx.guardarPlaylists();
+        ctx.verPlaylist(id, true);
       }));
     });
-    contenidoBiblioteca.appendChild(zona);
-  };
+    ctx.contenidoBiblioteca.appendChild(zone);
+  }
+  window.addEventListener("nocturne:biblioteca-renderizada", paintSearch);
+  window.addEventListener("nocturne:playlist-renderizada", paintPlaylist);
 })();
 </script>
 </body>

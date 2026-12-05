@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - feature/capacitor-native-android
+      - fix/capacitor-insets-local-library
 
 jobs:
   apk:

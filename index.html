@@ -8502,70 +8502,100 @@ gateAuthAlInicio();
   });
 </script>
 
-<!-- ===== Buscador online (InnerTube) ===== -->
+<!-- ===== Música online dentro del buscador de Nocturne ===== -->
 <style>
-#itBtn{position:fixed;right:14px;top:calc(env(safe-area-inset-top,0px) + 70px);z-index:99998;border:0;border-radius:99px;padding:10px 14px;background:#3b82f6;color:#fff;font-weight:700}
-#itPanel{position:fixed;inset:0;z-index:99999;background:#0c0d12;color:#fff;display:none;flex-direction:column;gap:10px;padding:calc(env(safe-area-inset-top,0px) + 14px) 14px 14px;font-family:system-ui,sans-serif}
-#itPanel.on{display:flex}
-#itPanel form{display:flex;gap:8px}
-#itPanel input{flex:1;min-width:0;padding:11px;border-radius:10px;border:1px solid #333;background:#171923;color:#fff;font-size:16px}
-#itPanel button{border:0;border-radius:10px;padding:10px 13px;background:#232635;color:#fff}
-#itVideo iframe{width:100%;height:210px;border:0;border-radius:12px}
-#itLista{overflow:auto;flex:1}
-#itLista .it{display:flex;gap:10px;width:100%;text-align:left;align-items:center;margin-bottom:8px}
-#itLista img{width:48px;height:48px;border-radius:8px;object-fit:cover}
-#itLista small{display:block;opacity:.65}
+.on-t{margin:18px 0 8px;font-weight:700}
+.on-fila{display:flex;align-items:center;gap:10px;margin-bottom:8px}
+.on-fila img{width:48px;height:48px;border-radius:8px;object-fit:cover}
+.on-fila .on-info{flex:1;min-width:0;cursor:pointer}
+.on-fila small{display:block;opacity:.65}
+.on-fila button,#onCaja button,#onMenu button{border:0;border-radius:10px;padding:10px 13px;background:#232635;color:#fff}
+#onCaja{position:fixed;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 80px);z-index:99990;background:#171923;border-radius:14px;padding:8px;text-align:right}
+#onCaja iframe{display:block;width:100%;height:200px;border:0;border-radius:10px;margin-top:6px}
+#onMenu{position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.7);display:flex;align-items:flex-end}
+#onMenu>div{width:100%;max-height:70vh;overflow:auto;background:#171923;color:#fff;padding:16px;border-radius:16px 16px 0 0;display:flex;flex-direction:column;gap:8px}
 </style>
-<button type="button" id="itBtn">🌐 Online</button>
-<div id="itPanel">
-  <div style="display:flex;justify-content:space-between;align-items:center"><b>Buscar online</b><span><button type="button" id="itCfg">⚙️</button> <button type="button" id="itX">✕</button></span></div>
-  <form id="itForm"><input id="itQ" placeholder="Canción o artista" autocomplete="off"><button>Buscar</button></form>
-  <div id="itVideo"></div>
-  <div id="itEstado"></div>
-  <div id="itLista"></div>
-</div>
 <script>
 (function(){
-  var $ = function(id){ return document.getElementById(id); };
-  function leer(){ try { return localStorage.getItem('itPuente') || ''; } catch(e){ return window.itPuente || ''; } }
-  function configurar(){
-    var u = prompt('Pega la dirección de tu puente (https://....workers.dev)', leer());
-    if (u === null) return;
-    window.itPuente = u.trim();
-    try { localStorage.setItem('itPuente', u.trim()); } catch(e){}
-  }
-  $('itBtn').onclick = function(){ $('itPanel').classList.add('on'); };
-  $('itX').onclick = function(){ $('itPanel').classList.remove('on'); $('itVideo').textContent = ''; };
-  $('itCfg').onclick = configurar;
-  function tocar(id){
-    var a = $('audio'); if (a) a.pause();
-    var f = document.createElement('iframe');
-    f.src = 'https://www.youtube.com/embed/' + encodeURIComponent(id) + '?autoplay=1&playsinline=1';
+  var PUENTE = 'https://puente-nocturne.dannylab.workers.dev/';
+  var cache = {}, espera;
+  function el(tag, clase, texto){ var e = document.createElement(tag); if (clase) e.className = clase; if (texto) e.textContent = texto; return e; }
+  function boton(texto, accion){ var b = el('button', '', texto); b.type = 'button'; b.onclick = accion; return b; }
+
+  function cerrar(){ var c = document.getElementById('onCaja'); if (c) c.remove(); }
+  function tocar(c){
+    var a = document.getElementById('audio'); if (a) a.pause();
+    cerrar();
+    var caja = el('div'); caja.id = 'onCaja';
+    var f = el('iframe');
+    f.src = 'https://www.youtube.com/embed/' + encodeURIComponent(c.id) + '?autoplay=1&playsinline=1';
     f.allow = 'autoplay; encrypted-media';
     f.referrerPolicy = 'strict-origin-when-cross-origin';
-    $('itVideo').replaceChildren(f);
+    caja.append(boton('✕ Cerrar', cerrar), f);
+    document.body.appendChild(caja);
   }
-  $('itForm').onsubmit = function(e){
-    e.preventDefault();
-    var q = $('itQ').value.trim(); if (!q) return;
-    if (!leer()) configurar();
-    if (!leer()) return;
-    $('itEstado').textContent = 'Buscando…'; $('itLista').textContent = '';
-    fetch(leer().replace(/\/+$/,'') + '/?q=' + encodeURIComponent(q))
-      .then(function(r){ return r.json(); })
-      .then(function(d){
-        if (d.error) throw new Error(d.error);
-        $('itEstado').textContent = d.canciones.length ? '' : 'Sin resultados';
-        d.canciones.forEach(function(c){
-          var b = document.createElement('button'); b.type = 'button'; b.className = 'it';
-          var i = document.createElement('img'); i.src = c.portada; i.alt = '';
-          var t = document.createElement('span'); t.textContent = c.titulo;
-          var s = document.createElement('small'); s.textContent = c.detalle; t.appendChild(s);
-          b.append(i, t); b.onclick = function(){ tocar(c.id); };
-          $('itLista').appendChild(b);
-        });
-      })
-      .catch(function(err){ $('itEstado').textContent = 'No se pudo buscar: ' + err.message; });
+  var audio = document.getElementById('audio'); if (audio) audio.addEventListener('play', cerrar);
+
+  function menu(c){
+    var fondo = el('div'); fondo.id = 'onMenu';
+    var hoja = el('div'); hoja.appendChild(el('b', '', 'Agregar a playlist'));
+    function guardar(pl){
+      pl.online = pl.online || [];
+      if (!pl.online.some(function(x){ return x.id === c.id; })) pl.online.push(c);
+      guardarPlaylists(); fondo.remove(); alert('Agregada a «' + pl.nombre + '»');
+    }
+    playlists.forEach(function(pl){ hoja.appendChild(boton(pl.nombre || 'Playlist', function(){ guardar(pl); })); });
+    hoja.appendChild(boton('+ Nueva playlist', function(){
+      var n = (prompt('Nombre de la playlist:') || '').trim(); if (!n) return;
+      var pl = { id: Date.now(), nombre: n, cancionesIds: [] }; playlists.push(pl); guardar(pl);
+    }));
+    hoja.appendChild(boton('Cancelar', function(){ fondo.remove(); }));
+    fondo.appendChild(hoja); document.body.appendChild(fondo);
+  }
+
+  function fila(c, textoBoton, accion){
+    var d = el('div', 'on-fila'), i = el('img'), t = el('div', 'on-info', c.titulo);
+    i.src = c.portada; i.alt = ''; t.appendChild(el('small', '', c.detalle)); t.onclick = function(){ tocar(c); };
+    d.append(i, t, boton(textoBoton, accion)); return d;
+  }
+
+  // 1. El buscador de siempre ahora también muestra resultados online
+  var renderAntes = window.renderizarBiblioteca;
+  window.renderizarBiblioteca = function(){
+    renderAntes.apply(this, arguments);
+    clearTimeout(espera);
+    var q = textoBusqueda;
+    if (seccionActual !== 'todas' || playlistAbiertaId || q.length < 2) return;
+    var zona = el('div'); contenidoBiblioteca.appendChild(zona);
+    function pintar(lista){
+      zona.replaceChildren(el('div', 'on-t', lista.length ? '🌐 Canciones online' : 'Sin resultados online'));
+      lista.forEach(function(c){ zona.appendChild(fila(c, '+', function(){ menu(c); })); });
+    }
+    if (cache[q]) return pintar(cache[q]);
+    zona.textContent = 'Buscando online…';
+    espera = setTimeout(function(){
+      fetch(PUENTE + '?q=' + encodeURIComponent(q))
+        .then(function(r){ return r.json(); })
+        .then(function(d){ if (d.error) throw new Error(d.error); cache[q] = d.canciones; pintar(d.canciones); })
+        .catch(function(){ zona.textContent = 'Sin conexión: solo se muestra tu música guardada.'; });
+    }, 600);
+  };
+
+  // 2. Cada playlist muestra también sus canciones online
+  var verAntes = window.verPlaylist;
+  window.verPlaylist = function(plId){
+    verAntes.apply(this, arguments);
+    var pl = playlists.find(function(p){ return p.id === plId; });
+    if (!pl || !pl.online || !pl.online.length) return;
+    var zona = el('div'); zona.appendChild(el('div', 'on-t', '🌐 Online (necesitan internet)'));
+    pl.online.forEach(function(c){
+      zona.appendChild(fila(c, '✕', function(){
+        if (!confirm('¿Quitar «' + c.titulo + '» de la playlist?')) return;
+        pl.online = pl.online.filter(function(x){ return x.id !== c.id; });
+        guardarPlaylists(); window.verPlaylist(plId, true);
+      }));
+    });
+    contenidoBiblioteca.appendChild(zona);
   };
 })();
 </script>

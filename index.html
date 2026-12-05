@@ -4975,44 +4975,6 @@
       });
     }
 
-    function procesarYNuevaCancion(file, titulo, artista, portadaBlob) {
-      var objetoGuardar = {
-        blob: file,
-        titulo: titulo,
-        artista: artista,
-        portadaBlob: portadaBlob, // Guardamos el blob real en IndexedDB
-        favorito: false,
-        nota: ""
-      };
-
-      var urlPortadaViva = portadaBlob ? URL.createObjectURL(portadaBlob) : null;
-
-      var cancionMemoria = {
-        id: null,
-        blob: file,
-        url: URL.createObjectURL(file),
-        titulo: titulo,
-        artista: artista,
-        portada: urlPortadaViva,
-        portadaBlob: portadaBlob,
-        favorito: false,
-        nota: ""
-      };
-
-      canciones.push(cancionMemoria);
-      playlistActualLista = canciones;
-
-      guardarCancionEnDB(objetoGuardar, function(nuevoId) {
-        cancionMemoria.id = nuevoId;
-      });
-
-      if (canciones.length === 1) {
-        cargarCancion(0);
-      }
-
-      renderizarBiblioteca();
-    }
-
     /* REPRODUCTOR */
     function cargarCancion(indice) {
       if (!playlistActualLista[indice]) return;

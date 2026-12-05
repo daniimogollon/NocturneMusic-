@@ -34,6 +34,11 @@ jobs:
       - name: Crear proyecto Android de Capacitor
         run: npx cap add android
 
+      - name: Integrar Media3, permisos e importación nativa
+        run: |
+          chmod +x scripts/prepare-capacitor-android.sh
+          ./scripts/prepare-capacitor-android.sh
+
       - name: Sincronizar Capacitor
         run: npx cap sync android
 

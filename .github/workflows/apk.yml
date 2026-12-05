@@ -6,6 +6,7 @@ jobs:
   apk:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -16,7 +17,13 @@ jobs:
 
       - name: Escribir el proyecto
         run: |
-          mkdir -p app/src/main/java/com/dani/nocturne
+          mkdir -p app/src/main/java/com/dani/nocturne \
+            app/src/main/res/mipmap-mdpi app/src/main/res/mipmap-hdpi \
+            app/src/main/res/mipmap-xhdpi app/src/main/res/mipmap-xxhdpi \
+            app/src/main/res/mipmap-xxxhdpi
+          for density in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            cp icon-512.png "app/src/main/res/mipmap-${density}/ic_launcher.png"
+          done
 
           cat > settings.gradle.kts <<'FIN'
           pluginManagement { repositories { google(); mavenCentral(); gradlePluginPortal() } }
@@ -62,7 +69,9 @@ jobs:
               <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" />
               <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
               <application
-                  android:label="Nocturne Music"
+                  android:label="NocturneMusic"
+                  android:icon="@mipmap/ic_launcher"
+                  android:roundIcon="@mipmap/ic_launcher"
                   android:theme="@android:style/Theme.Material.NoActionBar">
                   <service
                       android:name=".PlaybackService"
@@ -132,7 +141,7 @@ jobs:
                   var webAction: ((String, String) -> Unit)? = null
               }
 
-              private var title = "Nocturne Music"
+              private var title = "NocturneMusic"
               private var artist = "Reproduciendo música"
               private var playing = false
 
@@ -174,7 +183,7 @@ jobs:
 
               fun update(title: String, artist: String, playing: Boolean, metadata: android.media.MediaMetadata? = null,
                          state: PlaybackState? = null) {
-                  this.title = title.ifBlank { "Nocturne Music" }
+                  this.title = title.ifBlank { "NocturneMusic" }
                   this.artist = artist.ifBlank { "Desconocido" }
                   this.playing = playing
                   if (metadata != null) session?.setMetadata(metadata)

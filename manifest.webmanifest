@@ -1,7 +1,7 @@
 {
   "id": "/?nocturne=1",
-  "name": "Nocturne Music",
-  "short_name": "Nocturne",
+  "name": "NocturneMusic",
+  "short_name": "NocturneMusic",
   "description": "Tu reproductor de música offline. Escucha tu biblioteca, playlists y favoritos con control en segundo plano.",
   "lang": "es",
   "dir": "ltr",

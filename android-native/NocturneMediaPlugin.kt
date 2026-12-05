@@ -50,6 +50,15 @@ class NocturneMediaPlugin : Plugin() {
         context.startService(intent)
     }
 
+
+    override fun checkPermissions(call: PluginCall) {
+        val result = JSObject()
+        result.put("audio", getPermissionState(if (Build.VERSION.SDK_INT >= 33) "audio" else "audioLegacy") == PermissionState.GRANTED)
+        result.put("audioLegacy", getPermissionState("audioLegacy") == PermissionState.GRANTED)
+        result.put("notifications", Build.VERSION.SDK_INT < 33 || getPermissionState("notifications") == PermissionState.GRANTED)
+        call.resolve(result)
+    }
+
     @PluginMethod
     fun solicitarPermisos(call: PluginCall) {
         val aliases = if (Build.VERSION.SDK_INT >= 33) arrayOf("notifications", "audio") else arrayOf("audioLegacy")
@@ -61,6 +70,44 @@ class NocturneMediaPlugin : Plugin() {
         val result = JSObject()
         result.put("notifications", if (Build.VERSION.SDK_INT >= 33) getPermissionState("notifications") == PermissionState.GRANTED else true)
         result.put("audio", getPermissionState(if (Build.VERSION.SDK_INT >= 33) "audio" else "audioLegacy") == PermissionState.GRANTED)
+        call.resolve(result)
+    }
+
+    @PluginMethod
+    fun solicitarPermisoBiblioteca(call: PluginCall) {
+        val alias = if (Build.VERSION.SDK_INT >= 33) "audio" else "audioLegacy"
+        if (getPermissionState(alias) == PermissionState.GRANTED) {
+            val result = JSObject()
+            result.put("granted", true)
+            call.resolve(result)
+            return
+        }
+        requestPermissionForAlias(alias, call, "libraryPermissionResult")
+    }
+
+    @PermissionCallback
+    private fun libraryPermissionResult(call: PluginCall) {
+        val alias = if (Build.VERSION.SDK_INT >= 33) "audio" else "audioLegacy"
+        val result = JSObject()
+        result.put("granted", getPermissionState(alias) == PermissionState.GRANTED)
+        call.resolve(result)
+    }
+
+    @PluginMethod
+    fun solicitarPermisoNotificaciones(call: PluginCall) {
+        if (Build.VERSION.SDK_INT < 33 || getPermissionState("notifications") == PermissionState.GRANTED) {
+            val result = JSObject()
+            result.put("granted", true)
+            call.resolve(result)
+            return
+        }
+        requestPermissionForAlias("notifications", call, "notificationPermissionResult")
+    }
+
+    @PermissionCallback
+    private fun notificationPermissionResult(call: PluginCall) {
+        val result = JSObject()
+        result.put("granted", Build.VERSION.SDK_INT < 33 || getPermissionState("notifications") == PermissionState.GRANTED)
         call.resolve(result)
     }
 
@@ -97,7 +144,7 @@ class NocturneMediaPlugin : Plugin() {
         val songs = JSArray()
         val base = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         val columns = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.DISPLAY_NAME, MediaStore.Audio.Media.MIME_TYPE)
-        context.contentResolver.query(base, columns, MediaStore.Audio.Media.IS_MUSIC + " != 0", null, MediaStore.Audio.Media.TITLE + " ASC")?.use { cursor ->
+        context.contentResolver.query(base, columns, null, null, MediaStore.Audio.Media.TITLE + " ASC")?.use { cursor ->
             while (cursor.moveToNext()) {
                 val item = JSObject()
                 item.put("id", cursor.getLong(0))

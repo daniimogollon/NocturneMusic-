@@ -5,6 +5,11 @@ on:
   push:
     branches:
       - feature/capacitor-native-android
+      - fix/capacitor-insets-local-library
+
+concurrency:
+  group: nocturne-capacitor-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
   apk:
@@ -23,6 +28,25 @@ jobs:
           distribution: temurin
           java-version: 21
 
+      - name: Reutilizar clave de firma debug
+        uses: actions/cache@v4
+        with:
+          path: ~/.android/debug.keystore
+          key: nocturne-debug-keystore-v1
+
+      - name: Crear clave debug estable si no existe
+        run: |
+          mkdir -p "$HOME/.android"
+          if [ ! -f "$HOME/.android/debug.keystore" ]; then
+            keytool -genkeypair -v \
+              -keystore "$HOME/.android/debug.keystore" \
+              -storepass android \
+              -alias androiddebugkey \
+              -keypass android \
+              -dname "CN=Android Debug,O=Android,C=US" \
+              -keyalg RSA -keysize 2048 -validity 10000
+          fi
+
       - name: Instalar dependencias
         run: npm install
 
@@ -36,6 +60,54 @@ jobs:
           mkdir -p www
           cp index.html manifest.webmanifest sw.js icon-192.png icon-512.png apple-touch-icon.png www/
 
+      - name: Validar sintaxis JavaScript
+        run: |
+          python3 - <<'PY'
+          from html.parser import HTMLParser
+          from pathlib import Path
+          import subprocess
+          class Scripts(HTMLParser):
+              def __init__(self):
+                  super().__init__()
+                  self.items = []
+                  self.current = None
+              def handle_starttag(self, tag, attrs):
+                  if tag.lower() == "script":
+                      self.current = []
+              def handle_data(self, data):
+                  if self.current is not None:
+                      self.current.append(data)
+              def handle_endtag(self, tag):
+                  if tag.lower() == "script" and self.current is not None:
+                      self.items.append("".join(self.current))
+                      self.current = None
+          parser = Scripts()
+          parser.feed(Path("www/index.html").read_text(encoding="utf-8"))
+          checked = 0
+          for i, source in enumerate(parser.items):
+              if not source.strip():
+                  continue
+              path = Path(f"/tmp/nocturne-inline-{i}.js")
+              path.write_text(source, encoding="utf-8")
+              subprocess.run(["node", "--check", str(path)], check=True)
+              checked += 1
+          print(f"JavaScript inline validado: {checked} bloques")
+          PY
+          node --check android-native/native-bridge.js
+
+      - name: Configurar identidad de instalación beta
+        run: |
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          p = Path("capacitor.config.json")
+          config = json.loads(p.read_text())
+          config["appId"] = "com.dani.nocturne.beta"
+          config["appName"] = "NocturneMusic Beta"
+          p.write_text(json.dumps(config, indent=2) + "\n")
+          print("Identidad beta configurada antes de crear Android")
+          PY
+
       - name: Crear proyecto Android de Capacitor
         run: npx cap add android
 
@@ -43,6 +115,67 @@ jobs:
         run: |
           chmod +x scripts/prepare-capacitor-android.sh
           ./scripts/prepare-capacitor-android.sh
+
+      - name: Verificar integración nativa y búsqueda online
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import xml.etree.ElementTree as ET
+          manifest = Path("android/app/src/main/AndroidManifest.xml")
+          root = ET.parse(manifest).getroot()
+          ns = "{http://schemas.android.com/apk/res/android}"
+          permissions = [node.get(ns + "name") for node in root.findall("uses-permission")]
+          required = {
+              "android.permission.INTERNET",
+              "android.permission.POST_NOTIFICATIONS",
+              "android.permission.FOREGROUND_SERVICE",
+              "android.permission.FOREGROUND_SERVICE_MEDIA_PLAYBACK",
+              "android.permission.READ_MEDIA_AUDIO",
+              "android.permission.READ_EXTERNAL_STORAGE",
+          }
+          missing = sorted(required - set(permissions))
+          duplicates = sorted({p for p in permissions if permissions.count(p) > 1})
+          assert not missing, f"Faltan permisos: {missing}"
+          assert not duplicates, f"Permisos duplicados: {duplicates}"
+          services = root.find("application").findall("service")
+          assert any(s.get(ns + "name") == "com.dani.nocturne.PlaybackService" for s in services), "Falta PlaybackService"
+          import json
+          app_id = json.loads(Path("capacitor.config.json").read_text())["appId"]
+          main_path = Path("android/app/src/main/java") / app_id.replace(".", "/") / "MainActivity.java"
+          main = main_path.read_text()
+          plugin = Path("android/app/src/main/java/com/dani/nocturne/NocturneMediaPlugin.kt").read_text()
+          bridge = Path("www/native-bridge.js")
+          bridge_text = bridge.read_text()
+          html = Path("www/index.html").read_text()
+          assert f"package {app_id};" in main, f"MainActivity no pertenece al appId real: {main_path}"
+          assert "import com.dani.nocturne.NocturneMediaPlugin;" in main, "MainActivity no importa el plugin"
+          assert "registerPlugin(NocturneMediaPlugin.class)" in main, "No se registra el plugin en la actividad real"
+          assert "solicitarPermisoBiblioteca" in plugin and "READ_MEDIA_AUDIO" in plugin, "Falta el permiso de biblioteca"
+          assert bridge.exists() and "./native-bridge.js" in html, "No se carga el puente nativo"
+          assert "https://puente-nocturne.dannylab.workers.dev/" in html, "Se perdió el puente Cloudflare original"
+          config = json.loads(Path("capacitor.config.json").read_text())
+          assert config.get("plugins", {}).get("CapacitorHttp", {}).get("enabled") is True, "CapacitorHttp no está habilitado para el puente online"
+          assert "window.NocturneOnlineContext" in html and "nocturne:biblioteca-renderizada" in html and 'fetch(PUENTE + "?q="' in html, "No está conectado el buscador online al contexto real de biblioteca"
+          assert "fun checkPermissions(call: PluginCall)" in plugin, "El puente JS solicita un método de permisos inexistente"
+          assert "native.checkPermissions()" in bridge_text, "El puente no consulta estado de permisos nativo"
+          print("Integración nativa, permisos, puente online y MediaSession verificados")
+          PY
+
+      - name: Comprobar respuesta del Worker online sin modificarlo
+        continue-on-error: true
+        run: |
+          curl --fail --silent --show-error --location --max-time 25 \
+            "https://puente-nocturne.dannylab.workers.dev/?q=Mac%20DeMarco" \
+            -o /tmp/nocturne-worker.json
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+          data = json.loads(Path("/tmp/nocturne-worker.json").read_text())
+          songs = data.get("canciones") if isinstance(data, dict) else None
+          assert isinstance(songs, list), "El Worker no devolvió el arreglo canciones esperado"
+          assert songs and (songs[0].get("id") or songs[0].get("videoId")), "El Worker no devolvió resultados para la búsqueda de prueba"
+          print(f"Worker online OK: {len(songs)} resultados")
+          PY
 
       - name: Sincronizar Capacitor
         run: npx cap sync android

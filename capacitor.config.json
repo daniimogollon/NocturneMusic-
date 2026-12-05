@@ -11,6 +11,9 @@
       "style": "DARK",
       "insetsHandling": "css",
       "initialViewportFitValueHint": "cover"
+    },
+    "CapacitorHttp": {
+      "enabled": true
     }
   }
 }

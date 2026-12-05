@@ -4236,6 +4236,11 @@
           position: pos
         });
       } catch (e) {}
+      try {
+        if (window.NocturneNativeMedia) {
+          window.NocturneNativeMedia.actualizarEstado(audio.currentTime || 0, audio.duration || 0, !audio.paused);
+        }
+      } catch (e) {}
     }
 
     function iniciarTimerPosicionMedia() {
@@ -4353,12 +4358,54 @@
         } catch (e) {}
 
         try {
+          if (window.NocturneNativeMedia) {
+            var portadaNativa = listaArtwork.length ? listaArtwork[0].src : "";
+            window.NocturneNativeMedia.actualizar(
+              c.titulo || "Nocturne Music",
+              c.artista || "Desconocido",
+              playlistAbiertaId ? "Playlist" : "Nocturne Music",
+              portadaNativa,
+              audio.duration || 0,
+              audio.currentTime || 0,
+              !audio.paused
+            );
+          }
+        } catch (e) {}
+
+        try {
           navigator.mediaSession.playbackState = audio.paused ? "paused" : "playing";
         } catch (e) {}
 
         actualizarPosicionMediaSession();
       });
     }
+
+    window.nocturneNativeAction = function(accion, valor) {
+      try {
+        if (accion === "play") {
+          audio.play().then(function() {
+            playIcon.innerHTML = iconoPausaSVG;
+            setGiro(true);
+            if ("mediaSession" in navigator) navigator.mediaSession.playbackState = "playing";
+            iniciarTimerPosicionMedia();
+            actualizarMediaSession();
+          }).catch(function(err) { console.warn(err); });
+        } else if (accion === "pause") {
+          audio.pause();
+          playIcon.innerHTML = iconoPlaySVG;
+          setGiro(false);
+          detenerTimerPosicionMedia();
+          actualizarPosicionMediaSession();
+        } else if (accion === "next") {
+          reproducirSiguiente();
+        } else if (accion === "previous") {
+          reproducirAnterior();
+        } else if (accion === "seek") {
+          audio.currentTime = Math.min(Math.max(Number(valor) / 1000, 0), audio.duration || 0);
+          actualizarPosicionMediaSession();
+        }
+      } catch (e) { console.warn("Control multimedia nativo:", e); }
+    };
 
     function reproducirTrasCargar() {
       var intentarPlay = function() {

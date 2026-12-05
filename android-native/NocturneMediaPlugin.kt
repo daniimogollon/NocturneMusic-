@@ -97,7 +97,7 @@ class NocturneMediaPlugin : Plugin() {
         val songs = JSArray()
         val base = MediaStore.Audio.Media.EXTERNAL_CONTENT_URI
         val columns = arrayOf(MediaStore.Audio.Media._ID, MediaStore.Audio.Media.DISPLAY_NAME, MediaStore.Audio.Media.MIME_TYPE)
-        context.contentResolver.query(base, columns, MediaStore.Audio.Media.IS_MUSIC + " != 0", null, MediaStore.Audio.Media.TITLE + " ASC")?.use { cursor ->
+        context.contentResolver.query(base, columns, null, null, MediaStore.Audio.Media.TITLE + " ASC")?.use { cursor ->
             while (cursor.moveToNext()) {
                 val item = JSObject()
                 item.put("id", cursor.getLong(0))

@@ -58,6 +58,10 @@ cat > "$JAVA_DIR/MainActivity.java" <<'JAVA'
 package com.dani.nocturne;
 
 import android.os.Bundle;
+import android.graphics.Color;
+import android.view.WindowManager;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 import com.getcapacitor.BridgeActivity;
 
 public class MainActivity extends BridgeActivity {
@@ -65,6 +69,15 @@ public class MainActivity extends BridgeActivity {
     public void onCreate(Bundle savedInstanceState) {
         registerPlugin(NocturneMediaPlugin.class);
         super.onCreate(savedInstanceState);
+
+        // Mantener visibles las barras de estado y navegación del sistema.
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), true);
+        getWindow().clearFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        getWindow().getDecorView().setSystemUiVisibility(0);
+        getWindow().setStatusBarColor(Color.rgb(12, 12, 12));
+        getWindow().setNavigationBarColor(Color.rgb(12, 12, 12));
+        WindowCompat.getInsetsController(getWindow(), getWindow().getDecorView())
+            .show(WindowInsetsCompat.Type.statusBars() | WindowInsetsCompat.Type.navigationBars());
     }
 }
 JAVA

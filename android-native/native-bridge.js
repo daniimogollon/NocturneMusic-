@@ -14,6 +14,12 @@
     // Mantiene compatible el puente que ya utiliza el reproductor web.
     window.NocturneNativeMedia = {
       actualizar: function (title, artist, album, artwork, duration, position, playing) {
+        if (playing && !localStorage.getItem("nocturneNotificationsPrompted")) {
+          localStorage.setItem("nocturneNotificationsPrompted", "1");
+          native.solicitarPermisoNotificaciones().catch(function (error) {
+            console.warn("Permiso de notificaciones:", error);
+          });
+        }
         return native.actualizar({ title: title, artist: artist, album: album, artwork: artwork,
           duration: Number(duration) || 0, position: Number(position) || 0, playing: !!playing });
       },
@@ -36,9 +42,10 @@
       var btn = document.getElementById("btnTelefono");
       if (btn) { btn.disabled = true; btn.textContent = "Preparando…"; }
       try {
-        var permisos = await native.solicitarPermisos();
-        if (!permisos || !permisos.audio) {
-          alert("Nocturne necesita permiso para consultar tu música.");
+        var permiso = await native.solicitarPermisoBiblioteca();
+        if (!permiso || !permiso.granted) {
+          if (btn) btn.textContent = "🔒 Permitir acceso a tu música";
+          alert("Nocturne necesita permiso de Música y audio. Si Android ya no muestra el aviso, actívalo en Ajustes > Aplicaciones > NocturneMusic > Permisos.");
           return;
         }
         var respuesta = await native.listarCanciones();
@@ -85,9 +92,15 @@
       b.id = "btnTelefono";
       b.type = "button";
       b.className = "btn-util";
-      b.textContent = "📲 Importar del teléfono";
+      b.textContent = "📲 Importar música del teléfono";
+      b.setAttribute("aria-label", "Permitir acceso e importar música del teléfono");
+      b.style.flex = "1 1 100%";
+      b.style.order = "-1";
+      b.style.background = "var(--accent)";
+      b.style.color = "#fff";
+      b.style.fontWeight = "600";
       b.addEventListener("click", function () { importarDesdeTelefono(false); });
-      fila.appendChild(b);
+      fila.insertBefore(b, fila.firstChild);
       return true;
     }
     if (!colocarBoton()) {
@@ -97,6 +110,28 @@
         if (colocarBoton() || intentos > 30) clearInterval(timer);
       }, 500);
     }
+
+    // Solicita acceso a la biblioteca una sola vez al primer inicio.
+    // El botón visible permite reintentar si el usuario lo deniega.
+    async function solicitarPermisoInicial() {
+      try {
+        var estados = await native.checkPermissions();
+        if (estados && (estados.audio === "granted" || estados.audioLegacy === "granted")) return;
+        if (localStorage.getItem("nocturneAudioPromptShown") === "1") return;
+        localStorage.setItem("nocturneAudioPromptShown", "1");
+        var resultado = await native.solicitarPermisoBiblioteca();
+        if (!resultado || !resultado.granted) {
+          var b = document.getElementById("btnTelefono");
+          if (b) b.textContent = "🔒 Permitir acceso a tu música";
+        }
+      } catch (error) {
+        console.warn("Permiso inicial de biblioteca:", error);
+      }
+    }
+    window.addEventListener("load", function () {
+      setTimeout(solicitarPermisoInicial, 1200);
+    }, { once: true });
+
     return true;
   }
 

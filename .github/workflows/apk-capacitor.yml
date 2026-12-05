@@ -129,6 +129,7 @@ jobs:
           main = Path("android/app/src/main/java/com/dani/nocturne/MainActivity.java").read_text()
           plugin = Path("android/app/src/main/java/com/dani/nocturne/NocturneMediaPlugin.kt").read_text()
           bridge = Path("www/native-bridge.js")
+          bridge_text = bridge.read_text()
           html = Path("www/index.html").read_text()
           assert "registerPlugin(NocturneMediaPlugin.class)" in main, "No se registra el plugin nativo"
           assert "solicitarPermisoBiblioteca" in plugin and "READ_MEDIA_AUDIO" in plugin, "Falta el permiso de biblioteca"
@@ -139,7 +140,7 @@ jobs:
           assert config.get("plugins", {}).get("CapacitorHttp", {}).get("enabled") is True, "CapacitorHttp no está habilitado para el puente online"
           assert "window.NocturneOnlineContext" in html and "nocturne:biblioteca-renderizada" in html and 'fetch(PUENTE + "?q="' in html, "No está conectado el buscador online al contexto real de biblioteca"
           assert "fun checkPermissions(call: PluginCall)" in plugin, "El puente JS solicita un método de permisos inexistente"
-          assert "native.checkPermissions()" in bridge, "El puente no consulta estado de permisos nativo"
+          assert "native.checkPermissions()" in bridge_text, "El puente no consulta estado de permisos nativo"
           print("Integración nativa, permisos, puente online y MediaSession verificados")
           PY
 

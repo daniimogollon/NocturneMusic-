@@ -26,6 +26,11 @@ jobs:
       - name: Instalar dependencias
         run: npm install
 
+      - name: Configurar Gradle compatible con Android
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.14.3'
+
       - name: Preparar archivos web locales
         run: |
           mkdir -p www

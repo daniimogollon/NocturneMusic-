@@ -2,8 +2,8 @@
 set -euo pipefail
 
 APP_DIR="android/app"
-JAVA_DIR="$APP_DIR/src/main/java/com/dani/nocturne"
-mkdir -p "$JAVA_DIR"
+PLUGIN_DIR="$APP_DIR/src/main/java/com/dani/nocturne"
+mkdir -p "$PLUGIN_DIR"
 
 # Enable Kotlin for the native Media3 service/plugin.
 cat >> android/build.gradle <<'GRADLE'
@@ -55,22 +55,35 @@ if "com.dani.nocturne.PlaybackService" not in s:
 p.write_text(s)
 PY
 
-cat > "$JAVA_DIR/MainActivity.java" <<'JAVA'
-package com.dani.nocturne;
+# Capacitor genera MainActivity usando el appId configurado (en Beta:
+# com.dani.nocturne.beta). Hay que modificar ESA actividad, no crear otra
+# clase en el paquete de la app original que Android nunca abre.
+python3 - <<'PY'
+import json
+from pathlib import Path
+
+app_id = json.loads(Path("capacitor.config.json").read_text())["appId"]
+main_dir = Path("android/app/src/main/java") / app_id.replace(".", "/")
+main_dir.mkdir(parents=True, exist_ok=True)
+main = main_dir / "MainActivity.java"
+main.write_text(f"""package {app_id};
 
 import android.os.Bundle;
 import com.getcapacitor.BridgeActivity;
+import com.dani.nocturne.NocturneMediaPlugin;
 
-public class MainActivity extends BridgeActivity {
+public class MainActivity extends BridgeActivity {{
     @Override
-    public void onCreate(Bundle savedInstanceState) {
+    public void onCreate(Bundle savedInstanceState) {{
         registerPlugin(NocturneMediaPlugin.class);
         super.onCreate(savedInstanceState);
-    }
-}
-JAVA
+    }}
+}}
+""")
+print(f"Plugin registrado en la actividad real: {main}")
+PY
 
-cp android-native/NocturneMediaPlugin.kt "$JAVA_DIR/NocturneMediaPlugin.kt"
+cp android-native/NocturneMediaPlugin.kt "$PLUGIN_DIR/NocturneMediaPlugin.kt"
 cp android-native/native-bridge.js www/native-bridge.js
 
 python3 - <<'PY'

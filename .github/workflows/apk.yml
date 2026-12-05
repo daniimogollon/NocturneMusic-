@@ -37,6 +37,7 @@ jobs:
 
           cat > gradle.properties <<'FIN'
           org.gradle.jvmargs=-Xmx2g
+          android.useAndroidX=true
           FIN
 
           cat > app/build.gradle.kts <<'FIN'

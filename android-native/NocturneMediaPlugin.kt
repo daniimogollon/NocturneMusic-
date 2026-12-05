@@ -51,8 +51,7 @@ class NocturneMediaPlugin : Plugin() {
     }
 
 
-    @PluginMethod
-    fun checkPermissions(call: PluginCall) {
+    override fun checkPermissions(call: PluginCall) {
         val result = JSObject()
         result.put("audio", getPermissionState(if (Build.VERSION.SDK_INT >= 33) "audio" else "audioLegacy") == PermissionState.GRANTED)
         result.put("audioLegacy", getPermissionState("audioLegacy") == PermissionState.GRANTED)

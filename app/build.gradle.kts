@@ -1,10 +1,11 @@
+import org.jetbrains.kotlin.gradle.dsl.JvmTarget
+
 plugins {
-    id("com.android.application") version "8.7.3"
-    id("org.jetbrains.kotlin.android") version "2.0.21"
+    id("com.android.application")
 }
 android {
     namespace = "com.dani.nocturne"
-    compileSdk = 35
+    compileSdk = 37
     defaultConfig {
         applicationId = "com.dani.nocturne"
         minSdk = 26
@@ -16,9 +17,16 @@ android {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
-    kotlinOptions { jvmTarget = "17" }
+}
+kotlin {
+    compilerOptions {
+        jvmTarget.set(JvmTarget.JVM_17)
+    }
 }
 dependencies {
+    implementation(project(":innertube"))
     implementation("androidx.media3:media3-session:1.6.1")
     implementation("androidx.media3:media3-common:1.6.1")
+    implementation("com.squareup.okhttp3:okhttp:4.12.0")
+    implementation("com.jakewharton.timber:timber:5.0.1")
 }

@@ -1,12 +1,12 @@
 import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
-    id("com.android.application") version "8.7.3"
-    id("org.jetbrains.kotlin.android") version "2.4.20"
+    id("com.android.application")
+    id("org.jetbrains.kotlin.android")
 }
 android {
     namespace = "com.dani.nocturne"
-    compileSdk = 35
+    compileSdk = 37
     defaultConfig {
         applicationId = "com.dani.nocturne"
         minSdk = 26

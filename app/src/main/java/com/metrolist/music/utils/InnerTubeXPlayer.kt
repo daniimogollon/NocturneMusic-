@@ -33,6 +33,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import timber.log.Timber
 import java.net.Inet4Address
+import java.net.InetAddress
 import kotlin.time.Clock
 
 /**
@@ -235,7 +236,10 @@ object InnerTubeXPlayer {
 
     private val probeClient by lazy {
         OkHttpClient.Builder()
-            .dns { hostname -> okhttp3.Dns.SYSTEM.lookup(hostname).filter { it is Inet4Address } }
+            .dns(object : okhttp3.Dns {
+                override fun lookup(hostname: String): List<InetAddress> =
+                    okhttp3.Dns.SYSTEM.lookup(hostname).filterIsInstance<Inet4Address>()
+            })
             .build()
     }
 

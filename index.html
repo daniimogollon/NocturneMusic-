@@ -8593,7 +8593,7 @@ gateAuthAlInicio();
 .on-t{margin:18px 0 8px;font-weight:700}
 .on-fila{display:flex;align-items:center;gap:10px;margin-bottom:8px}
 .on-fila img{width:48px;height:48px;border-radius:8px;object-fit:cover}
-.on-fila .on-info{flex:1;min-width:0;cursor:pointer}
+.on-fila .on-info{flex:1;min-width:0;cursor:default}
 .on-fila small{display:block;opacity:.65}
 .on-fila button,#onCaja button,#onMenu button{border:0;border-radius:10px;padding:10px 13px;background:#232635;color:#fff}
 #onCaja{position:fixed;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 80px);z-index:99990;background:#171923;border-radius:14px;padding:8px;text-align:right}
@@ -8608,19 +8608,9 @@ gateAuthAlInicio();
   function el(tag, clase, texto){ var e = document.createElement(tag); if (clase) e.className = clase; if (texto) e.textContent = texto; return e; }
   function boton(texto, accion){ var b = el('button', '', texto); b.type = 'button'; b.onclick = accion; return b; }
 
-  function cerrar(){ var c = document.getElementById('onCaja'); if (c) c.remove(); }
-  function tocar(c){
-    var a = document.getElementById('audio'); if (a) a.pause();
-    cerrar();
-    var caja = el('div'); caja.id = 'onCaja';
-    var f = el('iframe');
-    f.src = 'https://www.youtube.com/embed/' + encodeURIComponent(c.id) + '?autoplay=1&playsinline=1';
-    f.allow = 'autoplay; encrypted-media';
-    f.referrerPolicy = 'strict-origin-when-cross-origin';
-    caja.append(boton('✕ Cerrar', cerrar), f);
-    document.body.appendChild(caja);
-  }
-  var audio = document.getElementById('audio'); if (audio) audio.addEventListener('play', cerrar);
+  // Los resultados online no deben abrir un reproductor de vídeo de YouTube.
+  // La reproducción de música debe permanecer en el reproductor de audio de NocturneMusic.
+  var audio = document.getElementById('audio');
 
   function menu(c){
     var fondo = el('div'); fondo.id = 'onMenu';
@@ -8641,7 +8631,7 @@ gateAuthAlInicio();
 
   function fila(c, textoBoton, accion){
     var d = el('div', 'on-fila'), i = el('img'), t = el('div', 'on-info', c.titulo);
-    i.src = c.portada; i.alt = ''; t.appendChild(el('small', '', c.detalle)); t.onclick = function(){ tocar(c); };
+    i.src = c.portada; i.alt = ''; t.appendChild(el('small', '', c.detalle));
     d.append(i, t, boton(textoBoton, accion)); return d;
   }
 

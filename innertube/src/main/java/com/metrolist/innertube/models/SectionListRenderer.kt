@@ -34,22 +34,22 @@ data class SectionListRenderer(
             }
         }
     }
-}
 
-@OptIn(ExperimentalSerializationApi::class)
-@Serializable
-data class Content(
-    @JsonNames("musicImmersiveCarouselShelfRenderer")
-    val musicCarouselShelfRenderer: MusicCarouselShelfRenderer?,
-    val musicShelfRenderer: MusicShelfRenderer?,
-    val musicCardShelfRenderer: MusicCardShelfRenderer?,
-    val musicPlaylistShelfRenderer: MusicPlaylistShelfRenderer?,
-    val musicDescriptionShelfRenderer: MusicDescriptionShelfRenderer?,
-    val musicResponsiveHeaderRenderer: MusicResponsiveHeaderRenderer?,
-    val musicEditablePlaylistDetailHeaderRenderer: MusicEditablePlaylistDetailHeaderRenderer?,
-    val gridRenderer: GridRenderer?,
-    val itemSectionRenderer: ItemSectionRenderer?,
-)
+    @OptIn(ExperimentalSerializationApi::class)
+    @Serializable
+    data class Content(
+        @JsonNames("musicImmersiveCarouselShelfRenderer")
+        val musicCarouselShelfRenderer: MusicCarouselShelfRenderer?,
+        val musicShelfRenderer: MusicShelfRenderer?,
+        val musicCardShelfRenderer: MusicCardShelfRenderer?,
+        val musicPlaylistShelfRenderer: MusicPlaylistShelfRenderer?,
+        val musicDescriptionShelfRenderer: MusicDescriptionShelfRenderer?,
+        val musicResponsiveHeaderRenderer: MusicResponsiveHeaderRenderer?,
+        val musicEditablePlaylistDetailHeaderRenderer: MusicEditablePlaylistDetailHeaderRenderer?,
+        val gridRenderer: GridRenderer?,
+        val itemSectionRenderer: ItemSectionRenderer?,
+    )
+}
 
 @Serializable
 data class ItemSectionRenderer(

@@ -9,6 +9,7 @@ on:
     branches:
       - main
       - restore/native-android-project
+      - feature/innertubex-v084-gradle
 
 permissions:
   contents: read

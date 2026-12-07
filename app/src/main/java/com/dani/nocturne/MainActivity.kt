@@ -55,21 +55,9 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         instance = this
         webPlayer = NocturneWebPlayer()
-
-        val sessionActivity = PendingIntent.getActivity(
-            this,
-            0,
-            Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
-        )
-
         mediaSession = MediaSession.Builder(this, webPlayer)
             .setId("NocturneMusic")
-            .setSessionActivity(sessionActivity)
             .build()
-
-        // Necesario para que la notificación de sistema (MediaStyle) aparezca
-        addSession(mediaSession!!)
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
@@ -218,11 +206,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            startForegroundService(Intent(this, PlaybackService::class.java))
-        } else {
-            startService(Intent(this, PlaybackService::class.java))
-        }
+        startService(Intent(this, PlaybackService::class.java))
         PlaybackService.webAction = { accion, valor -> accionWeb(accion, valor) }
         web = WebView(this)
         web.addJavascriptInterface(PuenteMedia(), "NocturneNativeMedia")

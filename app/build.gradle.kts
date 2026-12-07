@@ -10,10 +10,10 @@ android {
         applicationId = "com.dani.nocturne"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "1.2"
+        versionCode = 4
+        versionName = "1.2-notif-test"
     }
-    compileOptions {
+    buildTypes {\n        getByName("debug") {\n            applicationIdSuffix = ".test"\n        }\n    }\n    compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }

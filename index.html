@@ -8695,7 +8695,9 @@ gateAuthAlInicio();
   };
   window.addEventListener('load', function () {
     setTimeout(function () {
-      toast(window.NocturneNativeMedia ? 'Página v2 · puente con la app: SÍ' : 'Página v2 · puente con la app: NO');
+      if (/; wv\)/.test(navigator.userAgent) || window.NocturneNativeMedia) {
+        toast(window.NocturneNativeMedia ? 'Página v2 · puente con la app: SÍ' : 'Página v2 · puente con la app: NO');
+      }
     }, 800);
   });
 })();

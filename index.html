@@ -4224,20 +4224,18 @@
     }
 
     function actualizarPosicionMediaSession() {
-      if ("mediaSession" in navigator && isFinite(audio.duration) && audio.duration > 0) {
-        try {
-          var pos = audio.currentTime;
-          if (!isFinite(pos) || pos < 0) pos = 0;
-          if (pos > audio.duration) pos = audio.duration;
-          navigator.mediaSession.setPositionState({
-            duration: audio.duration,
-            playbackRate: (isFinite(audio.playbackRate) && audio.playbackRate > 0) ? audio.playbackRate : 1,
-            position: pos
-          });
-        } catch (e) {}
-      }
-
-      // El puente Android debe actualizarse aunque WebView no tenga Media Session.
+      if (!("mediaSession" in navigator) && !window.NocturneNativeMedia) return;
+      if (!isFinite(audio.duration) || audio.duration <= 0) return;
+      try {
+        var pos = audio.currentTime;
+        if (!isFinite(pos) || pos < 0) pos = 0;
+        if (pos > audio.duration) pos = audio.duration;
+        navigator.mediaSession.setPositionState({
+          duration: audio.duration,
+          playbackRate: (isFinite(audio.playbackRate) && audio.playbackRate > 0) ? audio.playbackRate : 1,
+          position: pos
+        });
+      } catch (e) {}
       try {
         if (window.NocturneNativeMedia) {
           window.NocturneNativeMedia.actualizarEstado(audio.currentTime || 0, audio.duration || 0, !audio.paused);
@@ -4342,29 +4340,27 @@
     }
 
     function actualizarMediaSession() {
+      if (!("mediaSession" in navigator) && !window.NocturneNativeMedia) return;
       if (!playlistActualLista || !playlistActualLista[indiceActual]) return;
 
-      var tieneMediaSession = "mediaSession" in navigator;
-      if (tieneMediaSession) registrarHandlersMediaSession();
+      registrarHandlersMediaSession();
 
       var c = playlistActualLista[indiceActual];
 
       obtenerArtworkParaMediaSession(c, function(listaArtwork) {
-        if (tieneMediaSession) {
-          try {
-            navigator.mediaSession.metadata = new MediaMetadata({
-              title: c.titulo || "Nocturne Music",
-              artist: c.artista || "Desconocido",
-              album: playlistAbiertaId ? "Playlist" : "Nocturne Music",
-              artwork: listaArtwork
-            });
-          } catch (e) {}
-        }
+        try {
+          navigator.mediaSession.metadata = new MediaMetadata({
+            title: c.titulo || "Nocturne Music",
+            artist: c.artista || "Desconocido",
+            album: playlistAbiertaId ? "Playlist" : "Nocturne Music",
+            artwork: listaArtwork
+          });
+        } catch (e) {}
 
-        // Enviar metadatos a Android independientemente de la API Media Session del navegador.
         try {
           if (window.NocturneNativeMedia) {
             var portadaNativa = listaArtwork.length ? listaArtwork[0].src : "";
+            try { window.__nnAviso("✅ Aviso enviado a la app: " + c.titulo); } catch (e) {}
             window.NocturneNativeMedia.actualizar(
               c.titulo || "Nocturne Music",
               c.artista || "Desconocido",
@@ -4377,11 +4373,9 @@
           }
         } catch (e) {}
 
-        if (tieneMediaSession) {
-          try {
-            navigator.mediaSession.playbackState = audio.paused ? "paused" : "playing";
-          } catch (e) {}
-        }
+        try {
+          navigator.mediaSession.playbackState = audio.paused ? "paused" : "playing";
+        } catch (e) {}
 
         actualizarPosicionMediaSession();
       });
@@ -8680,6 +8674,30 @@ gateAuthAlInicio();
     });
     contenidoBiblioteca.appendChild(zona);
   };
+})();
+</script>
+<script>
+/* Diagnóstico temporal (v2): solo aparece dentro de la app Android */
+(function () {
+  var ultimo = 0;
+  function toast(t) {
+    var d = document.createElement('div');
+    d.textContent = t;
+    d.style.cssText = 'position:fixed;left:12px;right:12px;top:calc(env(safe-area-inset-top,0px) + 12px);z-index:2147483647;background:#111;color:#fff;border:1px solid #3b82f6;border-radius:12px;padding:10px 12px;font:14px system-ui;text-align:center';
+    document.body.appendChild(d);
+    setTimeout(function () { d.remove(); }, 4000);
+  }
+  window.__nnAviso = function (t) {
+    if (!window.NocturneNativeMedia) return;
+    var ahora = Date.now();
+    if (ahora - ultimo < 6000) return;
+    ultimo = ahora; toast(t);
+  };
+  window.addEventListener('load', function () {
+    setTimeout(function () {
+      toast(window.NocturneNativeMedia ? 'Página v2 · puente con la app: SÍ' : 'Página v2 · puente con la app: NO');
+    }, 800);
+  });
 })();
 </script>
 </body>

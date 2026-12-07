@@ -242,8 +242,21 @@ class MainActivity : Activity() {
                 return true
             }
         }
+        web.layoutParams = android.view.ViewGroup.LayoutParams(
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+            android.view.ViewGroup.LayoutParams.MATCH_PARENT
+        )
         setContentView(web)
-        web.loadUrl("https://daniimogollon.github.io/NocturneMusic-/")
+
+        // Prueba inspirada en el patrón de Leo: iniciar la carga solo después
+        // de que el WebView haya sido conectado a la ventana de la Activity.
+        web.post {
+            if (web.isAttachedToWindow) {
+                web.loadUrl("https://daniimogollon.github.io/NocturneMusic-/")
+            } else {
+                android.util.Log.e("NocturneWebView", "WebView aún no está conectado a la ventana")
+            }
+        }
         solicitarPermisosIniciales()
     }
 

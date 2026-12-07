@@ -13,7 +13,12 @@ android {
         versionCode = 4
         versionName = "1.2-notif-test"
     }
-    buildTypes {\n        getByName("debug") {\n            applicationIdSuffix = ".test"\n        }\n    }\n    compileOptions {
+    buildTypes {
+        getByName("debug") {
+            applicationIdSuffix = ".test"
+        }
+    }
+    compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }

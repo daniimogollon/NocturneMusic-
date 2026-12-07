@@ -4224,18 +4224,20 @@
     }
 
     function actualizarPosicionMediaSession() {
-      if (!("mediaSession" in navigator)) return;
-      if (!isFinite(audio.duration) || audio.duration <= 0) return;
-      try {
-        var pos = audio.currentTime;
-        if (!isFinite(pos) || pos < 0) pos = 0;
-        if (pos > audio.duration) pos = audio.duration;
-        navigator.mediaSession.setPositionState({
-          duration: audio.duration,
-          playbackRate: (isFinite(audio.playbackRate) && audio.playbackRate > 0) ? audio.playbackRate : 1,
-          position: pos
-        });
-      } catch (e) {}
+      if ("mediaSession" in navigator && isFinite(audio.duration) && audio.duration > 0) {
+        try {
+          var pos = audio.currentTime;
+          if (!isFinite(pos) || pos < 0) pos = 0;
+          if (pos > audio.duration) pos = audio.duration;
+          navigator.mediaSession.setPositionState({
+            duration: audio.duration,
+            playbackRate: (isFinite(audio.playbackRate) && audio.playbackRate > 0) ? audio.playbackRate : 1,
+            position: pos
+          });
+        } catch (e) {}
+      }
+
+      // El puente Android debe actualizarse aunque WebView no tenga Media Session.
       try {
         if (window.NocturneNativeMedia) {
           window.NocturneNativeMedia.actualizarEstado(audio.currentTime || 0, audio.duration || 0, !audio.paused);
@@ -4340,23 +4342,26 @@
     }
 
     function actualizarMediaSession() {
-      if (!("mediaSession" in navigator)) return;
       if (!playlistActualLista || !playlistActualLista[indiceActual]) return;
 
-      registrarHandlersMediaSession();
+      var tieneMediaSession = "mediaSession" in navigator;
+      if (tieneMediaSession) registrarHandlersMediaSession();
 
       var c = playlistActualLista[indiceActual];
 
       obtenerArtworkParaMediaSession(c, function(listaArtwork) {
-        try {
-          navigator.mediaSession.metadata = new MediaMetadata({
-            title: c.titulo || "Nocturne Music",
-            artist: c.artista || "Desconocido",
-            album: playlistAbiertaId ? "Playlist" : "Nocturne Music",
-            artwork: listaArtwork
-          });
-        } catch (e) {}
+        if (tieneMediaSession) {
+          try {
+            navigator.mediaSession.metadata = new MediaMetadata({
+              title: c.titulo || "Nocturne Music",
+              artist: c.artista || "Desconocido",
+              album: playlistAbiertaId ? "Playlist" : "Nocturne Music",
+              artwork: listaArtwork
+            });
+          } catch (e) {}
+        }
 
+        // Enviar metadatos a Android independientemente de la API Media Session del navegador.
         try {
           if (window.NocturneNativeMedia) {
             var portadaNativa = listaArtwork.length ? listaArtwork[0].src : "";
@@ -4372,9 +4377,11 @@
           }
         } catch (e) {}
 
-        try {
-          navigator.mediaSession.playbackState = audio.paused ? "paused" : "playing";
-        } catch (e) {}
+        if (tieneMediaSession) {
+          try {
+            navigator.mediaSession.playbackState = audio.paused ? "paused" : "playing";
+          } catch (e) {}
+        }
 
         actualizarPosicionMediaSession();
       });

@@ -252,7 +252,7 @@ class MainActivity : Activity() {
         // de que el WebView haya sido conectado a la ventana de la Activity.
         web.post {
             if (web.isAttachedToWindow) {
-                web.loadUrl("https://daniimogollon.github.io/NocturneMusic-/")
+                web.loadUrl("https://raw.githack.com/daniimogollon/NocturneMusic-/test/notificacion-v2-2026-12-07/index.html")
             } else {
                 android.util.Log.e("NocturneWebView", "WebView aún no está conectado a la ventana")
             }

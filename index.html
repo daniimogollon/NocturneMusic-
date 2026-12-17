@@ -4201,11 +4201,20 @@
     function iniciarTimerPosicionMedia() {
       detenerTimerPosicionMedia();
       mediaPositionTimer = setInterval(function() {
-        if (!audio.paused && isFinite(audio.duration) && audio.duration > 0) {
+        if (window.NocturneNativeMedia) {
+          var pos = window.NocturneNativeMedia.posicionNativa() / 1000;
+          var dur = window.NocturneNativeMedia.duracionNativa() / 1000;
+          if (dur > 0) {
+            progreso.value = Math.min(100, (pos / dur) * 100);
+            tiempoActual.textContent = formatSec(pos);
+            duracion.textContent = formatSec(dur);
+            var mbar = document.getElementById("miniProgressBar");
+            if (mbar) mbar.style.width = ((pos / dur) * 100) + "%";
+            try { actualizarAhoraSuena(); } catch (e) {}
+          }
+        } else if (!audio.paused && isFinite(audio.duration) && audio.duration > 0) {
           actualizarPosicionMediaSession();
-          try {
-            navigator.mediaSession.playbackState = "playing";
-          } catch (e) {}
+          try { navigator.mediaSession.playbackState = "playing"; } catch (e) {}
         }
       }, 1000);
     }
@@ -4370,6 +4379,7 @@
         window.NocturneNativeMedia.reproducirNativo(String(actual.id));
         playIcon.innerHTML = iconoPausaSVG;
         setGiro(true);
+        iniciarTimerPosicionMedia();
         intentandoSiguiente = false;
         return;
       }
@@ -4539,8 +4549,13 @@
     });
 
     progreso.addEventListener("input", function() {
-      if (!audio.duration) return;
-      audio.currentTime = (progreso.value / 100) * audio.duration;
+      if (window.NocturneNativeMedia) {
+        var dur = window.NocturneNativeMedia.duracionNativa();
+        if (dur > 0) window.NocturneNativeMedia.seekNativo((Number(progreso.value) / 100) * dur);
+      } else {
+        if (!audio.duration) return;
+        audio.currentTime = (progreso.value / 100) * audio.duration;
+      }
     });
 
     function formatSec(seg) {

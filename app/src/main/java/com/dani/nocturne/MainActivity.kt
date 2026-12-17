@@ -32,6 +32,7 @@ import android.webkit.JavascriptInterface
 import android.graphics.BitmapFactory
 import android.util.Base64
 import android.os.Looper
+import android.os.PowerManager
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
@@ -50,14 +51,53 @@ class PlaybackService : MediaSessionService() {
     lateinit var webPlayer: NocturneWebPlayer
         private set
     private var mediaSession: MediaSession? = null
+    private var wakeLock: PowerManager.WakeLock? = null
 
     override fun onCreate() {
         super.onCreate()
         instance = this
+        createPlaybackNotificationChannel()
+        val launchIntent = Intent(this, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+        val pendingIntent = PendingIntent.getActivity(
+            this, 0, launchIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = Notification.Builder(this, "nocturne_playback")
+            .setSmallIcon(R.mipmap.ic_launcher)
+            .setContentTitle("NocturneMusic")
+            .setContentText("Preparando reproductor")
+            .setContentIntent(pendingIntent)
+            .setOngoing(true)
+            .setCategory(Notification.CATEGORY_TRANSPORT)
+            .build()
+        startForeground(1001, notification)
+        val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
+        wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "NocturneMusic:Playback").apply {
+            setReferenceCounted(false)
+        }
         webPlayer = NocturneWebPlayer()
         mediaSession = MediaSession.Builder(this, webPlayer)
             .setId("NocturneMusic")
             .build()
+    }
+
+    private fun createPlaybackNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val channel = NotificationChannel(
+                "nocturne_playback", "Reproducción de NocturneMusic",
+                NotificationManager.IMPORTANCE_LOW
+            ).apply { description = "Controles y estado del reproductor de música" }
+            (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
+                .createNotificationChannel(channel)
+        }
+    }
+
+    fun setPlaybackActive(active: Boolean) {
+        val lock = wakeLock ?: return
+        if (active && !lock.isHeld) runCatching { lock.acquire() }
+        else if (!active && lock.isHeld) runCatching { lock.release() }
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
@@ -80,6 +120,8 @@ class PlaybackService : MediaSessionService() {
             player.release()
             release()
         }
+        setPlaybackActive(false)
+        wakeLock = null
         mediaSession = null
         instance = null
         super.onDestroy()
@@ -154,6 +196,7 @@ class NocturneWebPlayer : SimpleBasePlayer(Looper.getMainLooper()) {
         this.durationMs = durationMs.coerceAtLeast(0)
         this.positionMs = positionMs.coerceAtLeast(0)
         this.playing = playing
+        PlaybackService.instance?.setPlaybackActive(playing)
         this.artwork = artwork
         hasTrack = true
         invalidateState()
@@ -163,11 +206,13 @@ class NocturneWebPlayer : SimpleBasePlayer(Looper.getMainLooper()) {
         this.positionMs = positionMs.coerceAtLeast(0)
         if (durationMs > 0) this.durationMs = durationMs
         this.playing = playing
+        PlaybackService.instance?.setPlaybackActive(playing)
         invalidateState()
     }
 
     override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
         playing = playWhenReady
+        PlaybackService.instance?.setPlaybackActive(playWhenReady)
         PlaybackService.webAction?.invoke(if (playWhenReady) "play" else "pause", "")
         invalidateState()
         return Futures.immediateVoidFuture()
@@ -190,6 +235,7 @@ class NocturneWebPlayer : SimpleBasePlayer(Looper.getMainLooper()) {
 
     override fun handleStop(): ListenableFuture<*> {
         playing = false
+        PlaybackService.instance?.setPlaybackActive(false)
         PlaybackService.webAction?.invoke("pause", "")
         invalidateState()
         return Futures.immediateVoidFuture()
@@ -206,12 +252,15 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        startService(Intent(this, PlaybackService::class.java))
+        val playbackIntent = Intent(this, PlaybackService::class.java)
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(playbackIntent)
+        else startService(playbackIntent)
         PlaybackService.webAction = { accion, valor -> accionWeb(accion, valor) }
         web = WebView(this)
         web.addJavascriptInterface(PuenteMedia(), "NocturneNativeMedia")
         web.settings.javaScriptEnabled = true
         web.settings.domStorageEnabled = true
+        web.settings.mediaPlaybackRequiresUserGesture = false
         web.webViewClient = object : WebViewClient() {
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest) = musica(request.url)
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {

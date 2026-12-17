@@ -4327,13 +4327,12 @@
     }
 
     function actualizarMediaSession() {
-      if (!("mediaSession" in navigator)) return;
       if (!playlistActualLista || !playlistActualLista[indiceActual]) return;
-
-      registrarHandlersMediaSession();
-
       var c = playlistActualLista[indiceActual];
       prepararArchivoNativo(c);
+      if (!("mediaSession" in navigator)) return;
+
+      registrarHandlersMediaSession();
 
       obtenerArtworkParaMediaSession(c, function(listaArtwork) {
         try {

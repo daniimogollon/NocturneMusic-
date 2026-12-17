@@ -4294,6 +4294,38 @@
       } catch (e) {}
     }
 
+    // Copia la canción actual por bloques al almacenamiento privado Android.
+    // Esto prepara el archivo para que Media3 pueda reproducirlo nativamente.
+    var transferenciasNativas = new Set();
+    async function prepararArchivoNativo(c) {
+      if (!window.NocturneNativeMedia || !c || c.id == null || !c.blob) return;
+      var id = String(c.id);
+      if (transferenciasNativas.has(id)) return;
+      transferenciasNativas.add(id);
+      try {
+        var mime = c.blob.type || "audio/mpeg";
+        if (!window.NocturneNativeMedia.iniciarTransferencia(id, mime)) {
+          throw new Error("No se pudo abrir el archivo nativo.");
+        }
+        var bloqueBytes = 48 * 1024;
+        for (var inicio = 0; inicio < c.blob.size; inicio += bloqueBytes) {
+          var fragmento = await c.blob.slice(inicio, inicio + bloqueBytes).arrayBuffer();
+          var bytes = new Uint8Array(fragmento);
+          var binario = "";
+          for (var j = 0; j < bytes.length; j++) binario += String.fromCharCode(bytes[j]);
+          if (!window.NocturneNativeMedia.escribirBloque(btoa(binario))) {
+            throw new Error("No se pudo guardar un bloque de audio.");
+          }
+        }
+        var rutaNativa = window.NocturneNativeMedia.finalizarTransferencia();
+        if (!rutaNativa) throw new Error("No se pudo finalizar el archivo nativo.");
+        console.log("Audio preparado para Media3:", id);
+      } catch (err) {
+        transferenciasNativas.delete(id);
+        console.warn("Transferencia de audio nativa falló:", err);
+      }
+    }
+
     function actualizarMediaSession() {
       if (!("mediaSession" in navigator)) return;
       if (!playlistActualLista || !playlistActualLista[indiceActual]) return;
@@ -4301,6 +4333,7 @@
       registrarHandlersMediaSession();
 
       var c = playlistActualLista[indiceActual];
+      prepararArchivoNativo(c);
 
       obtenerArtworkParaMediaSession(c, function(listaArtwork) {
         try {

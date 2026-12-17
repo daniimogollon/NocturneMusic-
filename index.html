@@ -4201,11 +4201,22 @@
     function iniciarTimerPosicionMedia() {
       detenerTimerPosicionMedia();
       mediaPositionTimer = setInterval(function() {
+        if (window.NocturneNativeMedia && playlistActualLista && playlistActualLista[indiceActual] &&
+            transferenciasNativas.has(String(playlistActualLista[indiceActual].id))) {
+          var posMs = window.NocturneNativeMedia.posicionNativa();
+          var durMs = window.NocturneNativeMedia.duracionNativa();
+          if (durMs > 0) {
+            progreso.value = (posMs / durMs) * 100;
+            tiempoActual.textContent = formatSec(posMs / 1000);
+            duracion.textContent = formatSec(durMs / 1000);
+            var mbar = document.getElementById("miniProgressBar");
+            if (mbar) mbar.style.width = progreso.value + "%";
+          }
+          return;
+        }
         if (!audio.paused && isFinite(audio.duration) && audio.duration > 0) {
           actualizarPosicionMediaSession();
-          try {
-            navigator.mediaSession.playbackState = "playing";
-          } catch (e) {}
+          try { navigator.mediaSession.playbackState = "playing"; } catch (e) {}
         }
       }, 1000);
     }
@@ -4421,6 +4432,16 @@
     };
 
     function reproducirTrasCargar() {
+      var cancionNativa = playlistActualLista && playlistActualLista[indiceActual];
+      if (window.NocturneNativeMedia && cancionNativa && cancionNativa.blob) {
+        prepararArchivoNativo(cancionNativa, true).then(function(ruta) {
+          if (ruta) {
+            intentandoSiguiente = false;
+            iniciarTimerPosicionMedia();
+          }
+        });
+        return;
+      }
       var intentarPlay = function() {
         var p = audio.play();
         if (p && typeof p.then === "function") {
@@ -5076,7 +5097,16 @@
 
     playBtn.addEventListener("click", function() {
       if (playlistActualLista.length === 0) return;
-
+      var actual = playlistActualLista[indiceActual];
+      if (window.NocturneNativeMedia && actual && transferenciasNativas.has(String(actual.id))) {
+        var estabaReproduciendo = window.NocturneNativeMedia.estaReproduciendoNativo();
+        window.NocturneNativeMedia.alternarReproduccionNativa();
+        playIcon.innerHTML = estabaReproduciendo ? iconoPlaySVG : iconoPausaSVG;
+        setGiro(!estabaReproduciendo);
+        if (!estabaReproduciendo) iniciarTimerPosicionMedia();
+        else detenerTimerPosicionMedia();
+        return;
+      }
       if (audio.paused) {
         audio.play().then(function() {
           playIcon.innerHTML = iconoPausaSVG;
@@ -5148,6 +5178,12 @@
     });
 
     progreso.addEventListener("input", function() {
+      var actual = playlistActualLista && playlistActualLista[indiceActual];
+      if (window.NocturneNativeMedia && actual && transferenciasNativas.has(String(actual.id))) {
+        var durMs = window.NocturneNativeMedia.duracionNativa();
+        if (durMs > 0) window.NocturneNativeMedia.buscarNativo((progreso.value / 100) * durMs);
+        return;
+      }
       if (!audio.duration) return;
       audio.currentTime = (progreso.value / 100) * audio.duration;
     });

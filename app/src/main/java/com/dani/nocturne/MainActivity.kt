@@ -284,7 +284,17 @@ class MainActivity : Activity() {
                 val safeId = id.filter { it.isLetterOrDigit() || it == '-' || it == '_' }
                 require(safeId.isNotBlank()) { "ID de canción inválido" }
                 val dir = File(filesDir, "native_tracks").apply { mkdirs() }
-                val target = File(dir, "$safeId.audio")
+                val extension = when (mime.lowercase()) {
+                    "audio/mpeg" -> "mp3"
+                    "audio/mp4", "audio/x-m4a" -> "m4a"
+                    "audio/wav", "audio/x-wav", "audio/wave" -> "wav"
+                    "audio/ogg" -> "ogg"
+                    "audio/flac" -> "flac"
+                    "audio/aac" -> "aac"
+                    "audio/3gpp" -> "3gp"
+                    else -> "audio"
+                }
+                val target = File(dir, "$safeId.$extension")
                 nativeTransferFile = target
                 nativeTransferOutput = FileOutputStream(target, false)
                 true

@@ -35,6 +35,7 @@ import android.os.Looper
 import androidx.media3.common.MediaItem
 import androidx.media3.common.MediaMetadata
 import androidx.media3.common.Player
+import androidx.media3.common.ForwardingPlayer
 import androidx.media3.exoplayer.ExoPlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
@@ -51,7 +52,21 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         instance = this
         player = ExoPlayer.Builder(this).build()
-        mediaSession = MediaSession.Builder(this, player).setId("NocturneMusic").build()
+        val sessionPlayer = object : ForwardingPlayer(player) {
+            override fun getAvailableCommands(): Player.Commands {
+                return super.getAvailableCommands().buildUpon()
+                    .add(Player.COMMAND_SEEK_TO_NEXT)
+                    .add(Player.COMMAND_SEEK_TO_PREVIOUS)
+                    .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
+                    .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
+                    .build()
+            }
+            override fun seekToNext() { webAction?.invoke("next", "") }
+            override fun seekToPrevious() { webAction?.invoke("previous", "") }
+            override fun seekToNextMediaItem() { webAction?.invoke("next", "") }
+            override fun seekToPreviousMediaItem() { webAction?.invoke("previous", "") }
+        }
+        mediaSession = MediaSession.Builder(this, sessionPlayer).setId("NocturneMusic").build()
     }
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
     fun loadTrack(title: String, artist: String, album: String, audioBase64: String, artworkBase64: String) {

@@ -5,6 +5,7 @@ on:
   pull_request:
     branches:
       - main
+      - feature/innertubex-v084-gradle
   push:
     branches:
       - main

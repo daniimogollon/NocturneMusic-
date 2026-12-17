@@ -87,6 +87,16 @@ class PlaybackService : MediaSessionService() {
         player.play()
     }
 
+    fun update(title: String, artist: String, album: String, durationMs: Long,
+               positionMs: Long, playing: Boolean, artwork: ByteArray?) {
+        // ExoPlayer's active MediaItem owns live metadata once native playback starts.
+        // Initial metadata is applied by playNative().
+    }
+
+    fun updatePlaybackState(positionMs: Long, durationMs: Long, playing: Boolean) {
+        // Playback position and state are now reported by ExoPlayer itself.
+    }
+
     fun toggleNativePlayback() {
         if (player.isPlaying) player.pause() else player.play()
     }
@@ -243,6 +253,35 @@ class MainActivity : Activity() {
                 nativeTransferOutput = null
                 ""
             }
+        }
+
+        @JavascriptInterface
+        fun reproducirNativo(path: String, titulo: String, artista: String, album: String,
+                             duracion: Double, portada: String): Boolean {
+            return runCatching {
+                val artwork = if (portada.startsWith("data:image/") && portada.contains(",")) {
+                    Base64.decode(portada.substringAfter(","), Base64.DEFAULT)
+                } else null
+                val durationMs = if (duracion.isFinite() && duracion > 0) (duracion * 1000).toLong() else 0L
+                runOnUiThread {
+                    PlaybackService.instance?.playNative(path, titulo, artista, album, durationMs, artwork)
+                }
+                true
+            }.getOrElse {
+                android.util.Log.e("NocturneNativeMedia", "No se pudo iniciar ExoPlayer", it)
+                false
+            }
+        }
+
+        @JavascriptInterface
+        fun alternarReproduccionNativa() {
+            runOnUiThread { PlaybackService.instance?.toggleNativePlayback() }
+        }
+
+        @JavascriptInterface
+        fun buscarNativo(posicionMs: Double) {
+            val position = if (posicionMs.isFinite() && posicionMs >= 0) posicionMs.toLong() else 0L
+            runOnUiThread { PlaybackService.instance?.seekNative(position) }
         }
 
         @JavascriptInterface

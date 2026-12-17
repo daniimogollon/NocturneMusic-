@@ -22,6 +22,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.InputStream
+import java.io.File
+import java.io.FileOutputStream
 import android.net.Uri
 import android.os.Bundle
 import android.webkit.ValueCallback
@@ -203,6 +205,8 @@ class MainActivity : Activity() {
     private var archivos: ValueCallback<Array<Uri>>? = null
     private var paginaLista = false
     private var importacionAutoLanzada = false
+    private var nativeTransferOutput: FileOutputStream? = null
+    private var nativeTransferFile: File? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -271,6 +275,56 @@ class MainActivity : Activity() {
     }
 
     inner class PuenteMedia {
+        // Transferencia por bloques desde IndexedDB al almacenamiento privado Android.
+        @JavascriptInterface
+        @Synchronized
+        fun iniciarTransferencia(id: String, mime: String): Boolean {
+            return runCatching {
+                nativeTransferOutput?.close()
+                val safeId = id.filter { it.isLetterOrDigit() || it == '-' || it == '_' }
+                require(safeId.isNotBlank()) { "ID de canción inválido" }
+                val dir = File(filesDir, "native_tracks").apply { mkdirs() }
+                val target = File(dir, "$safeId.audio")
+                nativeTransferFile = target
+                nativeTransferOutput = FileOutputStream(target, false)
+                true
+            }.getOrElse {
+                android.util.Log.e("NocturneNativeMedia", "No se pudo iniciar transferencia", it)
+                false
+            }
+        }
+
+        @JavascriptInterface
+        @Synchronized
+        fun escribirBloque(base64: String): Boolean {
+            return runCatching {
+                val output = requireNotNull(nativeTransferOutput) { "Transferencia no iniciada" }
+                output.write(Base64.decode(base64, Base64.NO_WRAP))
+                true
+            }.getOrElse {
+                android.util.Log.e("NocturneNativeMedia", "Error escribiendo bloque", it)
+                false
+            }
+        }
+
+        @JavascriptInterface
+        @Synchronized
+        fun finalizarTransferencia(): String {
+            return runCatching {
+                val output = requireNotNull(nativeTransferOutput) { "Transferencia no iniciada" }
+                output.flush()
+                output.fd.sync()
+                output.close()
+                nativeTransferOutput = null
+                requireNotNull(nativeTransferFile).absolutePath
+            }.getOrElse {
+                android.util.Log.e("NocturneNativeMedia", "No se pudo finalizar transferencia", it)
+                nativeTransferOutput?.runCatching { close() }
+                nativeTransferOutput = null
+                ""
+            }
+        }
+
         @JavascriptInterface
         fun actualizar(titulo: String, artista: String, album: String, portada: String,
                        duracion: Double, posicion: Double, reproduciendo: Boolean) {

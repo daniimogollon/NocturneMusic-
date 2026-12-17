@@ -56,6 +56,13 @@ class PlaybackService : MediaSessionService() {
         super.onCreate()
         instance = this
         player = androidx.media3.exoplayer.ExoPlayer.Builder(this).build()
+        player.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) {
+                    webAction?.invoke("next", "")
+                }
+            }
+        })
         mediaSession = MediaSession.Builder(this, player)
             .setId("NocturneMusic")
             .build()

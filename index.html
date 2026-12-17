@@ -1746,45 +1746,6 @@
       transition: transform 0.12s ease-out;
     }
 
-    .volumen-wrap {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      max-width: 280px;
-      margin: 10px auto 0;
-      padding: 0 8px;
-    }
-    .volumen-wrap svg {
-      width: 18px;
-      height: 18px;
-      fill: #8c90a4;
-      flex-shrink: 0;
-    }
-    #sliderVolumen {
-      flex: 1;
-      height: 4px;
-      -webkit-appearance: none;
-      appearance: none;
-      background: rgba(255,255,255,0.15);
-      border-radius: 4px;
-      outline: none;
-      accent-color: var(--accent);
-    }
-    #sliderVolumen::-webkit-slider-thumb {
-      -webkit-appearance: none;
-      width: 14px;
-      height: 14px;
-      border-radius: 50%;
-      background: var(--accent);
-      cursor: pointer;
-    }
-    #volPorcentaje {
-      font-size: 11px;
-      color: #8c90a4;
-      min-width: 32px;
-      text-align: right;
-    }
-
     #onboarding {
       display: none;
       position: fixed;
@@ -3539,12 +3500,6 @@
     <div class="tiempos">
       <span id="tiempoActual">0:00</span>
       <span id="duracion">0:00</span>
-    </div>
-
-    <div class="volumen-wrap">
-      <svg viewBox="0 0 24 24"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>
-      <input type="range" id="sliderVolumen" min="0" max="100" value="100" step="1" aria-label="Volumen">
-      <span id="volPorcentaje">100%</span>
     </div>
 
     <div style="text-align:center; display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin-top:6px;">
@@ -7080,28 +7035,6 @@ var corazonIcono = c.favorito ? svgCorazonLleno : svgCorazonVacio;
       if (el) el.classList.remove("activo");
     }
 
-    function initVolumen() {
-      var saved = parseFloat(localStorage.getItem("nocturneVolumen"));
-      if (!isFinite(saved)) saved = 1;
-      saved = Math.min(1, Math.max(0, saved));
-      audio.volume = saved;
-      var sl = document.getElementById("sliderVolumen");
-      var lab = document.getElementById("volPorcentaje");
-      if (sl) sl.value = Math.round(saved * 100);
-      if (lab) lab.textContent = Math.round(saved * 100) + "%";
-      if (sl && !sl._bound) {
-        sl._bound = true;
-        sl.addEventListener("input", function() {
-          var v = parseInt(sl.value, 10) / 100;
-          audio.volume = v;
-          localStorage.setItem("nocturneVolumen", String(v));
-          if (lab) lab.textContent = Math.round(v * 100) + "%";
-        });
-      }
-    }
-
-
-
     function htmlPortadaSegura(url, className) {
       var fb = '<svg class="cover-fallback" viewBox="0 0 24 24"><path d="M12 3v10.55c-.59-.34-1.27-.55-2-.55-2.21 0-4 1.79-4 4s1.79 4 4 4 4-1.79 4-4V7h4V3h-6z"/></svg>';
       if (!url || url === "null" || url === "undefined" || String(url).length < 8) return fb;
@@ -8358,7 +8291,7 @@ var corazonIcono = c.favorito ? svgCorazonLleno : svgCorazonVacio;
       setVelocidad(velocidadActual);
     } catch (e) {}
 
-    initVolumen();
+    // Control de volumen eliminado: Nocturne mantiene el volumen del sistema.
 
     (function bindAuthFotos() {
       var inp = document.getElementById("regFotoInput");
@@ -8588,92 +8521,5 @@ gateAuthAlInicio();
   });
 </script>
 
-<!-- ===== Música online dentro del buscador de Nocturne ===== -->
-<style>
-.on-t{margin:18px 0 8px;font-weight:700}
-.on-fila{display:flex;align-items:center;gap:10px;margin-bottom:8px}
-.on-fila img{width:48px;height:48px;border-radius:8px;object-fit:cover}
-.on-fila .on-info{flex:1;min-width:0;cursor:default}
-.on-fila small{display:block;opacity:.65}
-.on-fila button,#onCaja button,#onMenu button{border:0;border-radius:10px;padding:10px 13px;background:#232635;color:#fff}
-#onCaja{position:fixed;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom,0px) + 80px);z-index:99990;background:#171923;border-radius:14px;padding:8px;text-align:right}
-#onCaja iframe{display:block;width:100%;height:200px;border:0;border-radius:10px;margin-top:6px}
-#onMenu{position:fixed;inset:0;z-index:99999;background:rgba(0,0,0,.7);display:flex;align-items:flex-end}
-#onMenu>div{width:100%;max-height:70vh;overflow:auto;background:#171923;color:#fff;padding:16px;border-radius:16px 16px 0 0;display:flex;flex-direction:column;gap:8px}
-</style>
-<script>
-(function(){
-  var PUENTE = 'https://puente-nocturne.dannylab.workers.dev/';
-  var cache = {}, espera;
-  function el(tag, clase, texto){ var e = document.createElement(tag); if (clase) e.className = clase; if (texto) e.textContent = texto; return e; }
-  function boton(texto, accion){ var b = el('button', '', texto); b.type = 'button'; b.onclick = accion; return b; }
-
-  // Los resultados online no deben abrir un reproductor de vídeo de YouTube.
-  // La reproducción de música debe permanecer en el reproductor de audio de NocturneMusic.
-  var audio = document.getElementById('audio');
-
-  function menu(c){
-    var fondo = el('div'); fondo.id = 'onMenu';
-    var hoja = el('div'); hoja.appendChild(el('b', '', 'Agregar a playlist'));
-    function guardar(pl){
-      pl.online = pl.online || [];
-      if (!pl.online.some(function(x){ return x.id === c.id; })) pl.online.push(c);
-      guardarPlaylists(); fondo.remove(); alert('Agregada a «' + pl.nombre + '»');
-    }
-    playlists.forEach(function(pl){ hoja.appendChild(boton(pl.nombre || 'Playlist', function(){ guardar(pl); })); });
-    hoja.appendChild(boton('+ Nueva playlist', function(){
-      var n = (prompt('Nombre de la playlist:') || '').trim(); if (!n) return;
-      var pl = { id: Date.now(), nombre: n, cancionesIds: [] }; playlists.push(pl); guardar(pl);
-    }));
-    hoja.appendChild(boton('Cancelar', function(){ fondo.remove(); }));
-    fondo.appendChild(hoja); document.body.appendChild(fondo);
-  }
-
-  function fila(c, textoBoton, accion){
-    var d = el('div', 'on-fila'), i = el('img'), t = el('div', 'on-info', c.titulo);
-    i.src = c.portada; i.alt = ''; t.appendChild(el('small', '', c.detalle));
-    d.append(i, t, boton(textoBoton, accion)); return d;
-  }
-
-  // 1. El buscador de siempre ahora también muestra resultados online
-  var renderAntes = window.renderizarBiblioteca;
-  window.renderizarBiblioteca = function(){
-    renderAntes.apply(this, arguments);
-    clearTimeout(espera);
-    var q = textoBusqueda;
-    if (seccionActual !== 'todas' || playlistAbiertaId || q.length < 2) return;
-    var zona = el('div'); contenidoBiblioteca.appendChild(zona);
-    function pintar(lista){
-      zona.replaceChildren(el('div', 'on-t', lista.length ? '🌐 Canciones online' : 'Sin resultados online'));
-      lista.forEach(function(c){ zona.appendChild(fila(c, '+', function(){ menu(c); })); });
-    }
-    if (cache[q]) return pintar(cache[q]);
-    zona.textContent = 'Buscando online…';
-    espera = setTimeout(function(){
-      fetch(PUENTE + '?q=' + encodeURIComponent(q))
-        .then(function(r){ return r.json(); })
-        .then(function(d){ if (d.error) throw new Error(d.error); cache[q] = d.canciones; pintar(d.canciones); })
-        .catch(function(){ zona.textContent = 'Sin conexión: solo se muestra tu música guardada.'; });
-    }, 600);
-  };
-
-  // 2. Cada playlist muestra también sus canciones online
-  var verAntes = window.verPlaylist;
-  window.verPlaylist = function(plId){
-    verAntes.apply(this, arguments);
-    var pl = playlists.find(function(p){ return p.id === plId; });
-    if (!pl || !pl.online || !pl.online.length) return;
-    var zona = el('div'); zona.appendChild(el('div', 'on-t', '🌐 Online (necesitan internet)'));
-    pl.online.forEach(function(c){
-      zona.appendChild(fila(c, '✕', function(){
-        if (!confirm('¿Quitar «' + c.titulo + '» de la playlist?')) return;
-        pl.online = pl.online.filter(function(x){ return x.id !== c.id; });
-        guardarPlaylists(); window.verPlaylist(plId, true);
-      }));
-    });
-    contenidoBiblioteca.appendChild(zona);
-  };
-})();
-</script>
 </body>
 </html>

@@ -252,9 +252,7 @@ class MainActivity : Activity() {
                 } else null
                 val durationMs = if (duracion.isFinite() && duracion > 0) (duracion * 1000).toLong() else 0L
                 val positionMs = if (posicion.isFinite() && posicion >= 0) (posicion * 1000).toLong() else 0L
-                PlaybackService.instance?.update(
-                    titulo, artista, album, durationMs, positionMs, reproduciendo, artwork
-                )
+                // Compatibilidad con el puente WebView anterior: ExoPlayer administra metadata/state.
             }
         }
 
@@ -263,7 +261,7 @@ class MainActivity : Activity() {
             runOnUiThread {
                 val pos = if (posicion.isFinite() && posicion >= 0) (posicion * 1000).toLong() else 0L
                 val dur = if (duracion.isFinite() && duracion > 0) (duracion * 1000).toLong() else 0L
-                PlaybackService.instance?.updatePlaybackState(pos, dur, reproduciendo)
+                // El estado y la posición ahora se leen directamente desde ExoPlayer.
             }
         }
     }

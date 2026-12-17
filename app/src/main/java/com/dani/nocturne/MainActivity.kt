@@ -56,23 +56,6 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         instance = this
-        createPlaybackNotificationChannel()
-        val launchIntent = Intent(this, MainActivity::class.java).apply {
-            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP
-        }
-        val pendingIntent = PendingIntent.getActivity(
-            this, 0, launchIntent,
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        )
-        val notification = Notification.Builder(this, "nocturne_playback")
-            .setSmallIcon(R.mipmap.ic_launcher)
-            .setContentTitle("NocturneMusic")
-            .setContentText("Preparando reproductor")
-            .setContentIntent(pendingIntent)
-            .setOngoing(true)
-            .setCategory(Notification.CATEGORY_TRANSPORT)
-            .build()
-        startForeground(1001, notification)
         val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
         wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "NocturneMusic:Playback").apply {
             setReferenceCounted(false)
@@ -81,17 +64,6 @@ class PlaybackService : MediaSessionService() {
         mediaSession = MediaSession.Builder(this, webPlayer)
             .setId("NocturneMusic")
             .build()
-    }
-
-    private fun createPlaybackNotificationChannel() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                "nocturne_playback", "Reproducción de NocturneMusic",
-                NotificationManager.IMPORTANCE_LOW
-            ).apply { description = "Controles y estado del reproductor de música" }
-            (getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager)
-                .createNotificationChannel(channel)
-        }
     }
 
     fun setPlaybackActive(active: Boolean) {
@@ -252,9 +224,10 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // Start while Activity is visible; MediaSessionService owns foreground state
+        // and publishes its dynamic MediaStyle notification when playback has media.
         val playbackIntent = Intent(this, PlaybackService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(playbackIntent)
-        else startService(playbackIntent)
+        startService(playbackIntent)
         PlaybackService.webAction = { accion, valor -> accionWeb(accion, valor) }
         web = WebView(this)
         web.addJavascriptInterface(PuenteMedia(), "NocturneNativeMedia")

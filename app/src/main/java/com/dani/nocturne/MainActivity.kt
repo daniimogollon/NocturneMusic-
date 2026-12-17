@@ -223,6 +223,20 @@ class MainActivity : Activity() {
         fun estaReproduciendoNativo(): Boolean = PlaybackService.instance?.player?.isPlaying ?: false
 
         @JavascriptInterface
+        fun seekNativo(posicionMs: Long) {
+            runOnUiThread { PlaybackService.instance?.player?.seekTo(posicionMs.coerceAtLeast(0L)) }
+        }
+
+        @JavascriptInterface
+        fun posicionNativa(): Long = PlaybackService.instance?.player?.currentPosition ?: 0L
+
+        @JavascriptInterface
+        fun duracionNativa(): Long {
+            val duration = PlaybackService.instance?.player?.duration ?: 0L
+            return if (duration > 0L && duration != androidx.media3.common.C.TIME_UNSET) duration else 0L
+        }
+
+        @JavascriptInterface
         fun alternarNativo() {
             runOnUiThread {
                 val player = PlaybackService.instance?.player ?: return@runOnUiThread

@@ -33,14 +33,10 @@ import android.webkit.WebViewClient
 import android.webkit.JavascriptInterface
 import android.graphics.BitmapFactory
 import android.util.Base64
-import android.os.Looper
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
-import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
-import com.google.common.util.concurrent.Futures
-import com.google.common.util.concurrent.ListenableFuture
 
 
 class PlaybackService : MediaSessionService() {

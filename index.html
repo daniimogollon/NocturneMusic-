@@ -4338,6 +4338,7 @@
     window.nocturneNativeAction = function(accion, valor) {
       try {
         if (accion === "play") {
+          if (window.NocturneNativeMedia) window.NocturneNativeMedia.reproducirNativo();
           audio.play().then(function() {
             playIcon.innerHTML = iconoPausaSVG;
             setGiro(true);
@@ -4346,6 +4347,7 @@
             actualizarMediaSession();
           }).catch(function(err) { console.warn(err); });
         } else if (accion === "pause") {
+          if (window.NocturneNativeMedia) window.NocturneNativeMedia.pausarNativo();
           audio.pause();
           playIcon.innerHTML = iconoPlaySVG;
           setGiro(false);
@@ -4356,6 +4358,7 @@
         } else if (accion === "previous") {
           reproducirAnterior();
         } else if (accion === "seek") {
+          if (window.NocturneNativeMedia) window.NocturneNativeMedia.buscarNativo(Number(valor));
           audio.currentTime = Math.min(Math.max(Number(valor) / 1000, 0), audio.duration || 0);
           actualizarPosicionMediaSession();
         }
@@ -4686,6 +4689,7 @@
 
     /* VARIABLES REPRODUCTOR */
     var audio = document.getElementById("audio");
+    audio.volume = 0; // El audio audible lo gestiona ExoPlayer en el servicio de Android.
     var playBtn = document.getElementById("playBtn");
     var playIcon = document.getElementById("playIcon");
     var prevBtn = document.getElementById("prevBtn");
@@ -4964,6 +4968,28 @@
     }
 
     /* REPRODUCTOR */
+    function enviarPistaAlReproductorNativo(c) {
+      if (!window.NocturneNativeMedia || !c || !c.blob) return;
+      function blobBase64(blob) {
+        return new Promise(function(resolve, reject) {
+          var reader = new FileReader();
+          reader.onload = function() { resolve(String(reader.result || "").split(",")[1] || ""); };
+          reader.onerror = reject;
+          reader.readAsDataURL(blob);
+        });
+      }
+      var portadaPromise = c.portadaBlob ? blobBase64(c.portadaBlob) :
+        Promise.resolve(c.portada && c.portada.startsWith("data:") ? c.portada.split(",")[1] || "" : "");
+      Promise.all([blobBase64(c.blob), portadaPromise]).then(function(datos) {
+        if (!window.NocturneNativeMedia) return;
+        window.NocturneNativeMedia.cargarPistaNativa(
+          c.titulo || "NocturneMusic", c.artista || "Desconocido",
+          playlistAbiertaId ? "Playlist" : "Nocturne Music", datos[0], datos[1]
+        );
+        if (!audio.paused) window.NocturneNativeMedia.reproducirNativo();
+      }).catch(function(err) { console.warn("No se pudo transferir la pista al servicio nativo:", err); });
+    }
+
     function cargarCancion(indice) {
       if (!playlistActualLista[indice]) return;
 
@@ -4971,6 +4997,7 @@
       var c = playlistActualLista[indice];
 
       audio.src = c.url;
+      enviarPistaAlReproductorNativo(c);
       try { audio.playbackRate = velocidadActual || 1; } catch (e) {}
       nombreCancion.textContent = c.titulo;
 
@@ -5054,6 +5081,7 @@
     });
 
     audio.addEventListener("play", function() {
+      if (window.NocturneNativeMedia) window.NocturneNativeMedia.reproducirNativo();
       playIcon.innerHTML = iconoPausaSVG;
       setGiro(true);
       iniciarTimerPosicionMedia();
@@ -5061,6 +5089,7 @@
     });
 
     audio.addEventListener("pause", function() {
+      if (window.NocturneNativeMedia) window.NocturneNativeMedia.pausarNativo();
       playIcon.innerHTML = iconoPlaySVG;
       setGiro(false);
       detenerTimerPosicionMedia();
@@ -5092,6 +5121,7 @@
     progreso.addEventListener("input", function() {
       if (!audio.duration) return;
       audio.currentTime = (progreso.value / 100) * audio.duration;
+      if (window.NocturneNativeMedia) window.NocturneNativeMedia.buscarNativo(Math.round(audio.currentTime * 1000));
     });
 
     function formatSec(seg) {

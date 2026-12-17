@@ -4377,6 +4377,39 @@
       if (p && p.catch) p.catch(function(err) { console.warn("Play web fallback", err); });
     }
 
+    async function sincronizarTrackNativo(c) {
+      if (!window.NocturneNativeMedia || !c || c.id == null || !c.blob) return;
+      var ids = JSON.parse(localStorage.getItem("nocturneNativeTracks") || "[]");
+      if (ids.indexOf(String(c.id)) >= 0) return;
+      function toBase64(blob) {
+        return new Promise(function(resolve) {
+          if (!blob) { resolve(""); return; }
+          var reader = new FileReader();
+          reader.onload = function() { resolve(String(reader.result || "").split(",")[1] || ""); };
+          reader.onerror = function() { resolve(""); };
+          reader.readAsDataURL(blob);
+        });
+      }
+      var audio64 = await toBase64(c.blob);
+      var art64 = await toBase64(c.portadaBlob);
+      window.NocturneNativeMedia.registrarTrack(String(c.id), c.titulo || "", c.artista || "",
+        "NocturneMusic", c.blob.type || "audio/mpeg", audio64, art64);
+      ids.push(String(c.id));
+      localStorage.setItem("nocturneNativeTracks", JSON.stringify(ids));
+    }
+
+    async function sincronizarBibliotecaNativa() {
+      if (!window.NocturneNativeMedia || !Array.isArray(canciones)) return;
+      for (var i = 0; i < canciones.length; i++) await sincronizarTrackNativo(canciones[i]);
+    }
+
+    function establecerColaNativa() {
+      if (!window.NocturneNativeMedia || !playlistActualLista || !playlistActualLista.length) return;
+      var ids = playlistActualLista.map(function(c) { return String(c.id); });
+      var actual = playlistActualLista[indiceActual];
+      if (actual && actual.id != null) window.NocturneNativeMedia.establecerCola(JSON.stringify(ids), String(actual.id));
+    }
+
     function cargarCancion(indice) {
       if (!playlistActualLista[indice]) return;
 

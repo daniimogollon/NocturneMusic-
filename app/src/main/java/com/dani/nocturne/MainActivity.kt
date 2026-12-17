@@ -202,6 +202,31 @@ class MainActivity : Activity() {
 
     inner class PuenteMedia {
         @JavascriptInterface
+        fun registrarTrack(id: String, titulo: String, artista: String, album: String,
+                          mime: String, audioBase64: String, portadaBase64: String) {
+            runCatching {
+                PlaybackService.instance?.registerTrack(id, titulo, artista, album, mime, audioBase64, portadaBase64)
+            }.onFailure { android.util.Log.e("NocturneNative", "Error importing native track", it) }
+        }
+
+        @JavascriptInterface
+        fun establecerCola(idsJson: String, idSeleccionado: String) {
+            runOnUiThread { PlaybackService.instance?.setQueue(idsJson, idSeleccionado) }
+        }
+
+        @JavascriptInterface
+        fun reproducirNativo(id: String) {
+            runOnUiThread { PlaybackService.instance?.playSelected(id) }
+        }
+
+        @JavascriptInterface
+        fun alternarNativo() {
+            runOnUiThread {
+                val player = PlaybackService.instance?.player ?: return@runOnUiThread
+                if (player.isPlaying) player.pause() else player.play()
+            }
+        }
+        @JavascriptInterface
         fun actualizar(titulo: String, artista: String, album: String, portada: String,
                        duracion: Double, posicion: Double, reproduciendo: Boolean) {
             runOnUiThread {

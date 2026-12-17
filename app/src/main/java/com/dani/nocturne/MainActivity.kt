@@ -55,7 +55,7 @@ class PlaybackService : MediaSessionService() {
         mediaSession = MediaSession.Builder(this, player).setId("NocturneMusic").build()
     }
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
-    fun loadAndPlay(title: String, artist: String, album: String, audioBase64: String, artworkBase64: String) {
+    fun loadTrack(title: String, artist: String, album: String, audioBase64: String, artworkBase64: String) {
         runCatching {
             val bytes = Base64.decode(audioBase64, Base64.DEFAULT)
             val file = File(cacheDir, "nocturne_current_audio")
@@ -67,7 +67,7 @@ class PlaybackService : MediaSessionService() {
                 metadataBuilder.setArtworkData(Base64.decode(artworkBase64, Base64.DEFAULT), MediaMetadata.PICTURE_TYPE_FRONT_COVER)
             }
             val item = MediaItem.Builder().setUri(android.net.Uri.fromFile(file)).setMediaMetadata(metadataBuilder.build()).build()
-            player.setMediaItem(item); player.prepare(); player.play()
+            player.setMediaItem(item); player.prepare()
         }.onFailure { android.util.Log.e("NocturnePlayback", "No se pudo cargar la pista nativa", it) }
     }
     fun playNative() { player.play() }
@@ -157,21 +157,12 @@ class MainActivity : Activity() {
         @JavascriptInterface
         fun actualizar(titulo: String, artista: String, album: String, portada: String,
                        duracion: Double, posicion: Double, reproduciendo: Boolean) {
-            runOnUiThread {
-                val artwork = if (portada.startsWith("data:image/") && portada.contains(",")) {
-                    runCatching { Base64.decode(portada.substringAfter(","), Base64.DEFAULT) }.getOrNull()
-                } else null
-                val durationMs = if (duracion.isFinite() && duracion > 0) (duracion * 1000).toLong() else 0L
-                val positionMs = if (posicion.isFinite() && posicion >= 0) (posicion * 1000).toLong() else 0L
-                PlaybackService.instance?.update(
-                    titulo, artista, album, durationMs, positionMs, reproduciendo, artwork
-                )
-            }
+            // La pista y sus metadatos se entregan al reproductor nativo desde cargarPistaNativa.
         }
 
         @JavascriptInterface
         fun cargarPistaNativa(titulo: String, artista: String, album: String, audioBase64: String, portadaBase64: String) {
-            PlaybackService.instance?.loadAndPlay(titulo, artista, album, audioBase64, portadaBase64)
+            PlaybackService.instance?.loadTrack(titulo, artista, album, audioBase64, portadaBase64)
         }
         @JavascriptInterface
         fun reproducirNativo() { PlaybackService.instance?.playNative() }
@@ -182,11 +173,7 @@ class MainActivity : Activity() {
 
         @JavascriptInterface
         fun actualizarEstado(posicion: Double, duracion: Double, reproduciendo: Boolean) {
-            runOnUiThread {
-                val pos = if (posicion.isFinite() && posicion >= 0) (posicion * 1000).toLong() else 0L
-                val dur = if (duracion.isFinite() && duracion > 0) (duracion * 1000).toLong() else 0L
-                PlaybackService.instance?.updatePlaybackState(pos, dur, reproduciendo)
-            }
+            // El estado de reproducción es propiedad del ExoPlayer nativo.
         }
     }
 

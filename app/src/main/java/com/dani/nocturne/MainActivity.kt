@@ -106,6 +106,8 @@ class PlaybackService : MediaSessionService() {
     }
 
     fun isNativePlaying(): Boolean = player.isPlaying
+    fun nativePositionMs(): Long = player.currentPosition.coerceAtLeast(0)
+    fun nativeDurationMs(): Long = player.duration.takeIf { it > 0 } ?: 0L
 
     override fun onTaskRemoved(rootIntent: Intent?) {
         if (!player.isPlaying) stopSelf()
@@ -272,6 +274,18 @@ class MainActivity : Activity() {
                 false
             }
         }
+
+        @JavascriptInterface
+        fun estaReproduciendoNativo(): Boolean =
+            PlaybackService.instance?.isNativePlaying() ?: false
+
+        @JavascriptInterface
+        fun posicionNativa(): Double =
+            (PlaybackService.instance?.nativePositionMs() ?: 0L).toDouble()
+
+        @JavascriptInterface
+        fun duracionNativa(): Double =
+            (PlaybackService.instance?.nativeDurationMs() ?: 0L).toDouble()
 
         @JavascriptInterface
         fun alternarReproduccionNativa() {

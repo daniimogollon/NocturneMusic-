@@ -4362,10 +4362,11 @@
       } catch (e) { console.warn("Control multimedia nativo:", e); }
     };
 
-    function reproducirTrasCargar() {
-      establecerColaNativa();
+    async function reproducirTrasCargar() {
       var actual = playlistActualLista && playlistActualLista[indiceActual];
       if (window.NocturneNativeMedia && actual && actual.id != null) {
+        for (var i = 0; i < playlistActualLista.length; i++) await sincronizarTrackNativo(playlistActualLista[i]);
+        establecerColaNativa();
         window.NocturneNativeMedia.reproducirNativo(String(actual.id));
         playIcon.innerHTML = iconoPausaSVG;
         setGiro(true);
@@ -4418,7 +4419,6 @@
 
       audio.src = c.url;
       try { audio.playbackRate = velocidadActual || 1; } catch (e) {}
-      establecerColaNativa();
       nombreCancion.textContent = c.titulo;
 
       try {
@@ -4468,9 +4468,13 @@
       var actual = playlistActualLista[indiceActual];
       if (window.NocturneNativeMedia && actual && actual.id != null) {
         var estaba = window.NocturneNativeMedia.estaReproduciendoNativo();
-        window.NocturneNativeMedia.alternarNativo();
-        playIcon.innerHTML = estaba ? iconoPlaySVG : iconoPausaSVG;
-        setGiro(!estaba);
+        if (estaba) {
+          window.NocturneNativeMedia.alternarNativo();
+          playIcon.innerHTML = iconoPlaySVG;
+          setGiro(false);
+        } else {
+          reproducirTrasCargar();
+        }
       } else if (audio.paused) {
         audio.play().catch(function(err){ console.log(err); });
       } else {

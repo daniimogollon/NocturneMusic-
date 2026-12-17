@@ -22,6 +22,8 @@ import org.json.JSONArray
 import org.json.JSONObject
 import java.io.ByteArrayInputStream
 import java.io.InputStream
+import java.io.File
+import java.io.FileOutputStream
 import android.net.Uri
 import android.os.Bundle
 import android.webkit.ValueCallback
@@ -31,14 +33,10 @@ import android.webkit.WebViewClient
 import android.webkit.JavascriptInterface
 import android.graphics.BitmapFactory
 import android.util.Base64
-import android.os.Looper
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
-import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
-import com.google.common.util.concurrent.Futures
-import com.google.common.util.concurrent.ListenableFuture
 
 
 class PlaybackService : MediaSessionService() {
@@ -47,155 +45,84 @@ class PlaybackService : MediaSessionService() {
         var webAction: ((String, String) -> Unit)? = null
     }
 
-    lateinit var webPlayer: NocturneWebPlayer
-        private set
+    private lateinit var player: androidx.media3.exoplayer.ExoPlayer
     private var mediaSession: MediaSession? = null
 
     override fun onCreate() {
         super.onCreate()
         instance = this
-        webPlayer = NocturneWebPlayer()
-        mediaSession = MediaSession.Builder(this, webPlayer)
+        player = androidx.media3.exoplayer.ExoPlayer.Builder(this).build()
+        player.addListener(object : Player.Listener {
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) {
+                    webAction?.invoke("next", "")
+                }
+            }
+        })
+        mediaSession = MediaSession.Builder(this, player)
             .setId("NocturneMusic")
             .build()
     }
 
     override fun onGetSession(controllerInfo: MediaSession.ControllerInfo): MediaSession? = mediaSession
 
-    fun update(title: String, artist: String, album: String, durationMs: Long,
-               positionMs: Long, playing: Boolean, artwork: ByteArray?) {
-        webPlayer.update(title, artist, album, durationMs, positionMs, playing, artwork)
-    }
-
-    fun updatePlaybackState(positionMs: Long, durationMs: Long, playing: Boolean) {
-        webPlayer.updatePlaybackState(positionMs, durationMs, playing)
-    }
-
-    override fun onTaskRemoved(rootIntent: Intent?) {
-        if (!webPlayer.isPlaying) stopSelf()
-    }
-
-    override fun onDestroy() {
-        mediaSession?.run {
-            player.release()
-            release()
-        }
-        mediaSession = null
-        instance = null
-        super.onDestroy()
-    }
-}
-
-class NocturneWebPlayer : SimpleBasePlayer(Looper.getMainLooper()) {
-    private var title = "NocturneMusic"
-    private var artist = "Reproduciendo música"
-    private var album = ""
-    private var durationMs = 0L
-    private var positionMs = 0L
-    private var playing = false
-    private var artwork: ByteArray? = null
-    private var hasTrack = false
-
-    private val supportedCommands = Player.Commands.Builder()
-        .add(Player.COMMAND_PLAY_PAUSE)
-        .add(Player.COMMAND_GET_CURRENT_MEDIA_ITEM)
-        .add(Player.COMMAND_GET_TIMELINE)
-        .add(Player.COMMAND_GET_METADATA)
-        .add(Player.COMMAND_SEEK_IN_CURRENT_MEDIA_ITEM)
-        .add(Player.COMMAND_SEEK_TO_NEXT)
-        .add(Player.COMMAND_SEEK_TO_PREVIOUS)
-        .add(Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM)
-        .add(Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM)
-        .add(Player.COMMAND_PREPARE)
-        .add(Player.COMMAND_STOP)
-        .build()
-
-    override fun getState(): State {
+    fun playNative(path: String, title: String, artist: String, album: String,
+                   durationMs: Long, artwork: ByteArray?) {
         val metadataBuilder = androidx.media3.common.MediaMetadata.Builder()
-            .setTitle(title)
-            .setArtist(artist)
+            .setTitle(title.ifBlank { "NocturneMusic" })
+            .setArtist(artist.ifBlank { "Desconocido" })
             .setAlbumTitle(album)
         artwork?.let {
             metadataBuilder.setArtworkData(
-                it,
-                androidx.media3.common.MediaMetadata.PICTURE_TYPE_FRONT_COVER
+                it, androidx.media3.common.MediaMetadata.PICTURE_TYPE_FRONT_COVER
             )
         }
-        val metadata = metadataBuilder.build()
-        val mediaItem = MediaItem.Builder()
-            .setMediaId("nocturne-current-track")
-            .setMediaMetadata(metadata)
+        val item = MediaItem.Builder()
+            .setMediaId(File(path).nameWithoutExtension)
+            .setUri(Uri.fromFile(File(path)))
+            .setMediaMetadata(metadataBuilder.build())
             .build()
-        val itemData = SimpleBasePlayer.MediaItemData.Builder("nocturne-current-track")
-            .setMediaItem(mediaItem)
-            .setMediaMetadata(metadata)
-            .setDurationUs(if (durationMs > 0) durationMs * 1000 else androidx.media3.common.C.TIME_UNSET)
-            .setIsSeekable(durationMs > 0)
-            .build()
-
-        val builder = State.Builder()
-            .setAvailableCommands(supportedCommands)
-            .setPlaybackState(if (hasTrack) Player.STATE_READY else Player.STATE_IDLE)
-            .setPlayWhenReady(playing, Player.PLAY_WHEN_READY_CHANGE_REASON_USER_REQUEST)
-            .setContentPositionMs(positionMs.coerceAtLeast(0))
-            .setSeekBackIncrementMs(10000)
-            .setSeekForwardIncrementMs(10000)
-            .setMaxSeekToPreviousPositionMs(3000)
-            .setPlaylist(if (hasTrack) listOf(itemData) else emptyList())
-        if (hasTrack) builder.setCurrentMediaItemIndex(0)
-        return builder.build()
+        player.setMediaItem(item)
+        if (durationMs > 0) {
+            // Media3 determines duration from the file; the supplied duration is metadata only.
+        }
+        player.prepare()
+        player.play()
     }
 
     fun update(title: String, artist: String, album: String, durationMs: Long,
                positionMs: Long, playing: Boolean, artwork: ByteArray?) {
-        this.title = title.ifBlank { "NocturneMusic" }
-        this.artist = artist.ifBlank { "Desconocido" }
-        this.album = album
-        this.durationMs = durationMs.coerceAtLeast(0)
-        this.positionMs = positionMs.coerceAtLeast(0)
-        this.playing = playing
-        this.artwork = artwork
-        hasTrack = true
-        invalidateState()
+        // ExoPlayer's active MediaItem owns live metadata once native playback starts.
+        // Initial metadata is applied by playNative().
     }
 
     fun updatePlaybackState(positionMs: Long, durationMs: Long, playing: Boolean) {
-        this.positionMs = positionMs.coerceAtLeast(0)
-        if (durationMs > 0) this.durationMs = durationMs
-        this.playing = playing
-        invalidateState()
+        // Playback position and state are now reported by ExoPlayer itself.
     }
 
-    override fun handleSetPlayWhenReady(playWhenReady: Boolean): ListenableFuture<*> {
-        playing = playWhenReady
-        PlaybackService.webAction?.invoke(if (playWhenReady) "play" else "pause", "")
-        invalidateState()
-        return Futures.immediateVoidFuture()
+    fun toggleNativePlayback() {
+        if (player.isPlaying) player.pause() else player.play()
     }
 
-    override fun handleSeek(mediaItemIndex: Int, positionMs: Long, seekCommand: Int): ListenableFuture<*> {
-        when (seekCommand) {
-            Player.COMMAND_SEEK_TO_NEXT, Player.COMMAND_SEEK_TO_NEXT_MEDIA_ITEM ->
-                PlaybackService.webAction?.invoke("next", "")
-            Player.COMMAND_SEEK_TO_PREVIOUS, Player.COMMAND_SEEK_TO_PREVIOUS_MEDIA_ITEM ->
-                PlaybackService.webAction?.invoke("previous", "")
-            else -> {
-                this.positionMs = positionMs.coerceAtLeast(0)
-                PlaybackService.webAction?.invoke("seek", this.positionMs.toString())
-            }
-        }
-        invalidateState()
-        return Futures.immediateVoidFuture()
+    fun seekNative(positionMs: Long) {
+        player.seekTo(positionMs.coerceAtLeast(0))
     }
 
-    override fun handleStop(): ListenableFuture<*> {
-        playing = false
-        PlaybackService.webAction?.invoke("pause", "")
-        invalidateState()
-        return Futures.immediateVoidFuture()
+    fun isNativePlaying(): Boolean = player.isPlaying
+    fun nativePositionMs(): Long = player.currentPosition.coerceAtLeast(0)
+    fun nativeDurationMs(): Long = player.duration.takeIf { it > 0 } ?: 0L
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        if (!player.isPlaying) stopSelf()
     }
 
-    override fun handlePrepare(): ListenableFuture<*> = Futures.immediateVoidFuture()
+    override fun onDestroy() {
+        mediaSession?.release()
+        mediaSession = null
+        player.release()
+        instance = null
+        super.onDestroy()
+    }
 }
 
 class MainActivity : Activity() {
@@ -203,6 +130,8 @@ class MainActivity : Activity() {
     private var archivos: ValueCallback<Array<Uri>>? = null
     private var paginaLista = false
     private var importacionAutoLanzada = false
+    private var nativeTransferOutput: FileOutputStream? = null
+    private var nativeTransferFile: File? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -271,6 +200,107 @@ class MainActivity : Activity() {
     }
 
     inner class PuenteMedia {
+        // Transferencia por bloques desde IndexedDB al almacenamiento privado Android.
+        @JavascriptInterface
+        @Synchronized
+        fun iniciarTransferencia(id: String, mime: String): Boolean {
+            return runCatching {
+                nativeTransferOutput?.close()
+                val safeId = id.filter { it.isLetterOrDigit() || it == '-' || it == '_' }
+                require(safeId.isNotBlank()) { "ID de canción inválido" }
+                val dir = File(filesDir, "native_tracks").apply { mkdirs() }
+                val extension = when (mime.lowercase()) {
+                    "audio/mpeg" -> "mp3"
+                    "audio/mp4", "audio/x-m4a" -> "m4a"
+                    "audio/wav", "audio/x-wav", "audio/wave" -> "wav"
+                    "audio/ogg" -> "ogg"
+                    "audio/flac" -> "flac"
+                    "audio/aac" -> "aac"
+                    "audio/3gpp" -> "3gp"
+                    else -> "audio"
+                }
+                val target = File(dir, "$safeId.$extension")
+                nativeTransferFile = target
+                nativeTransferOutput = FileOutputStream(target, false)
+                true
+            }.getOrElse {
+                android.util.Log.e("NocturneNativeMedia", "No se pudo iniciar transferencia", it)
+                false
+            }
+        }
+
+        @JavascriptInterface
+        @Synchronized
+        fun escribirBloque(base64: String): Boolean {
+            return runCatching {
+                val output = requireNotNull(nativeTransferOutput) { "Transferencia no iniciada" }
+                output.write(Base64.decode(base64, Base64.NO_WRAP))
+                true
+            }.getOrElse {
+                android.util.Log.e("NocturneNativeMedia", "Error escribiendo bloque", it)
+                false
+            }
+        }
+
+        @JavascriptInterface
+        @Synchronized
+        fun finalizarTransferencia(): String {
+            return runCatching {
+                val output = requireNotNull(nativeTransferOutput) { "Transferencia no iniciada" }
+                output.flush()
+                output.fd.sync()
+                output.close()
+                nativeTransferOutput = null
+                requireNotNull(nativeTransferFile).absolutePath
+            }.getOrElse {
+                android.util.Log.e("NocturneNativeMedia", "No se pudo finalizar transferencia", it)
+                nativeTransferOutput?.runCatching { close() }
+                nativeTransferOutput = null
+                ""
+            }
+        }
+
+        @JavascriptInterface
+        fun reproducirNativo(path: String, titulo: String, artista: String, album: String,
+                             duracion: Double, portada: String): Boolean {
+            return runCatching {
+                val artwork = if (portada.startsWith("data:image/") && portada.contains(",")) {
+                    Base64.decode(portada.substringAfter(","), Base64.DEFAULT)
+                } else null
+                val durationMs = if (duracion.isFinite() && duracion > 0) (duracion * 1000).toLong() else 0L
+                runOnUiThread {
+                    PlaybackService.instance?.playNative(path, titulo, artista, album, durationMs, artwork)
+                }
+                true
+            }.getOrElse {
+                android.util.Log.e("NocturneNativeMedia", "No se pudo iniciar ExoPlayer", it)
+                false
+            }
+        }
+
+        @JavascriptInterface
+        fun estaReproduciendoNativo(): Boolean =
+            PlaybackService.instance?.isNativePlaying() ?: false
+
+        @JavascriptInterface
+        fun posicionNativa(): Double =
+            (PlaybackService.instance?.nativePositionMs() ?: 0L).toDouble()
+
+        @JavascriptInterface
+        fun duracionNativa(): Double =
+            (PlaybackService.instance?.nativeDurationMs() ?: 0L).toDouble()
+
+        @JavascriptInterface
+        fun alternarReproduccionNativa() {
+            runOnUiThread { PlaybackService.instance?.toggleNativePlayback() }
+        }
+
+        @JavascriptInterface
+        fun buscarNativo(posicionMs: Double) {
+            val position = if (posicionMs.isFinite() && posicionMs >= 0) posicionMs.toLong() else 0L
+            runOnUiThread { PlaybackService.instance?.seekNative(position) }
+        }
+
         @JavascriptInterface
         fun actualizar(titulo: String, artista: String, album: String, portada: String,
                        duracion: Double, posicion: Double, reproduciendo: Boolean) {

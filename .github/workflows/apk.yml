@@ -10,6 +10,7 @@ on:
       - main
       - restore/native-android-project
       - feature/innertubex-v084-gradle
+      - feat/native-audio-first-step
 
 permissions:
   contents: read

@@ -4201,11 +4201,22 @@
     function iniciarTimerPosicionMedia() {
       detenerTimerPosicionMedia();
       mediaPositionTimer = setInterval(function() {
+        if (window.NocturneNativeMedia && playlistActualLista && playlistActualLista[indiceActual] &&
+            transferenciasNativas.has(String(playlistActualLista[indiceActual].id))) {
+          var posMs = window.NocturneNativeMedia.posicionNativa();
+          var durMs = window.NocturneNativeMedia.duracionNativa();
+          if (durMs > 0) {
+            progreso.value = (posMs / durMs) * 100;
+            tiempoActual.textContent = formatSec(posMs / 1000);
+            duracion.textContent = formatSec(durMs / 1000);
+            var mbar = document.getElementById("miniProgressBar");
+            if (mbar) mbar.style.width = progreso.value + "%";
+          }
+          return;
+        }
         if (!audio.paused && isFinite(audio.duration) && audio.duration > 0) {
           actualizarPosicionMediaSession();
-          try {
-            navigator.mediaSession.playbackState = "playing";
-          } catch (e) {}
+          try { navigator.mediaSession.playbackState = "playing"; } catch (e) {}
         }
       }, 1000);
     }
@@ -4294,13 +4305,71 @@
       } catch (e) {}
     }
 
+    // Copia el archivo de IndexedDB y, cuando se solicita, inicia el reproductor ExoPlayer.
+    var transferenciasNativas = new Map();
+    async function prepararArchivoNativo(c, iniciarReproduccion) {
+      if (!window.NocturneNativeMedia || !c || c.id == null || !c.blob) return null;
+      var id = String(c.id);
+      var transferencia = transferenciasNativas.get(id);
+      if (!transferencia) {
+        transferencia = (async function() {
+          try {
+            var mime = c.blob.type || "audio/mpeg";
+            if (!window.NocturneNativeMedia.iniciarTransferencia(id, mime)) {
+              throw new Error("No se pudo abrir el archivo nativo.");
+            }
+            var bloqueBytes = 48 * 1024;
+            for (var inicio = 0; inicio < c.blob.size; inicio += bloqueBytes) {
+              var fragmento = await c.blob.slice(inicio, inicio + bloqueBytes).arrayBuffer();
+              var bytes = new Uint8Array(fragmento);
+              var binario = "";
+              for (var j = 0; j < bytes.length; j++) binario += String.fromCharCode(bytes[j]);
+              if (!window.NocturneNativeMedia.escribirBloque(btoa(binario))) {
+                throw new Error("No se pudo guardar un bloque de audio.");
+              }
+            }
+            var rutaNativa = window.NocturneNativeMedia.finalizarTransferencia();
+            if (!rutaNativa) throw new Error("No se pudo finalizar el archivo nativo.");
+            console.log("Audio preparado para Media3:", id);
+            return rutaNativa;
+          } catch (err) {
+            transferenciasNativas.delete(id);
+            console.warn("Transferencia de audio nativa falló:", err);
+            return null;
+          }
+        })();
+        transferenciasNativas.set(id, transferencia);
+      }
+      var ruta = await transferencia;
+      if (ruta && iniciarReproduccion) {
+        try {
+          audio.pause();
+          var iniciado = window.NocturneNativeMedia.reproducirNativo(
+            ruta,
+            c.titulo || "Nocturne Music",
+            c.artista || "Desconocido",
+            playlistAbiertaId ? "Playlist" : "Nocturne Music",
+            audio.duration || 0,
+            ""
+          );
+          if (iniciado) {
+            playIcon.innerHTML = iconoPausaSVG;
+            setGiro(true);
+          }
+        } catch (err) {
+          console.warn("No se pudo iniciar la reproducción nativa:", err);
+        }
+      }
+      return ruta;
+    }
+
     function actualizarMediaSession() {
-      if (!("mediaSession" in navigator)) return;
       if (!playlistActualLista || !playlistActualLista[indiceActual]) return;
+      var c = playlistActualLista[indiceActual];
+      prepararArchivoNativo(c);
+      if (!("mediaSession" in navigator)) return;
 
       registrarHandlersMediaSession();
-
-      var c = playlistActualLista[indiceActual];
 
       obtenerArtworkParaMediaSession(c, function(listaArtwork) {
         try {
@@ -4363,6 +4432,16 @@
     };
 
     function reproducirTrasCargar() {
+      var cancionNativa = playlistActualLista && playlistActualLista[indiceActual];
+      if (window.NocturneNativeMedia && cancionNativa && cancionNativa.blob) {
+        prepararArchivoNativo(cancionNativa, true).then(function(ruta) {
+          if (ruta) {
+            intentandoSiguiente = false;
+            iniciarTimerPosicionMedia();
+          }
+        });
+        return;
+      }
       var intentarPlay = function() {
         var p = audio.play();
         if (p && typeof p.then === "function") {
@@ -5018,7 +5097,16 @@
 
     playBtn.addEventListener("click", function() {
       if (playlistActualLista.length === 0) return;
-
+      var actual = playlistActualLista[indiceActual];
+      if (window.NocturneNativeMedia && actual && transferenciasNativas.has(String(actual.id))) {
+        var estabaReproduciendo = window.NocturneNativeMedia.estaReproduciendoNativo();
+        window.NocturneNativeMedia.alternarReproduccionNativa();
+        playIcon.innerHTML = estabaReproduciendo ? iconoPlaySVG : iconoPausaSVG;
+        setGiro(!estabaReproduciendo);
+        if (!estabaReproduciendo) iniciarTimerPosicionMedia();
+        else detenerTimerPosicionMedia();
+        return;
+      }
       if (audio.paused) {
         audio.play().then(function() {
           playIcon.innerHTML = iconoPausaSVG;
@@ -5090,6 +5178,12 @@
     });
 
     progreso.addEventListener("input", function() {
+      var actual = playlistActualLista && playlistActualLista[indiceActual];
+      if (window.NocturneNativeMedia && actual && transferenciasNativas.has(String(actual.id))) {
+        var durMs = window.NocturneNativeMedia.duracionNativa();
+        if (durMs > 0) window.NocturneNativeMedia.buscarNativo((progreso.value / 100) * durMs);
+        return;
+      }
       if (!audio.duration) return;
       audio.currentTime = (progreso.value / 100) * audio.duration;
     });

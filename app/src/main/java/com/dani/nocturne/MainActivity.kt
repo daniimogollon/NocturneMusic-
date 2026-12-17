@@ -220,6 +220,9 @@ class MainActivity : Activity() {
         }
 
         @JavascriptInterface
+        fun estaReproduciendoNativo(): Boolean = PlaybackService.instance?.player?.isPlaying ?: false
+
+        @JavascriptInterface
         fun alternarNativo() {
             runOnUiThread {
                 val player = PlaybackService.instance?.player ?: return@runOnUiThread

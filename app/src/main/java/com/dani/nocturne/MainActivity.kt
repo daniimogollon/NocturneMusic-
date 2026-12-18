@@ -38,6 +38,7 @@ import androidx.media3.common.Player
 import androidx.media3.common.SimpleBasePlayer
 import androidx.media3.session.MediaSession
 import androidx.media3.session.MediaSessionService
+import androidx.media3.session.DefaultMediaNotificationProvider
 import com.google.common.util.concurrent.Futures
 import com.google.common.util.concurrent.ListenableFuture
 
@@ -56,6 +57,18 @@ class PlaybackService : MediaSessionService() {
     override fun onCreate() {
         super.onCreate()
         instance = this
+
+        // Configure Media3's own dynamic media notification explicitly.
+        // This notification is generated from the MediaSession/player state,
+        // unlike a static foreground-service notification.
+        val mediaNotificationProvider = DefaultMediaNotificationProvider.Builder(this)
+            .setChannelId("nocturne_media_playback")
+            .setChannelName(DefaultMediaNotificationProvider.DEFAULT_CHANNEL_NAME_RESOURCE_ID)
+            .setNotificationId(1001)
+            .build()
+        mediaNotificationProvider.setSmallIcon(R.mipmap.ic_launcher)
+        setMediaNotificationProvider(mediaNotificationProvider)
+
         val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
         wakeLock = powerManager.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "NocturneMusic:Playback").apply {
             setReferenceCounted(false)

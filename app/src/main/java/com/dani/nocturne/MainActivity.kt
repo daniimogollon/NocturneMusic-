@@ -66,7 +66,7 @@ class PlaybackService : MediaSessionService() {
             .setChannelName(DefaultMediaNotificationProvider.DEFAULT_CHANNEL_NAME_RESOURCE_ID)
             .setNotificationId(1001)
             .build()
-        mediaNotificationProvider.setSmallIcon(R.mipmap.ic_launcher)
+        mediaNotificationProvider.setSmallIcon(R.drawable.ic_stat_nocturne)
         setMediaNotificationProvider(mediaNotificationProvider)
 
         val powerManager = getSystemService(Context.POWER_SERVICE) as PowerManager
@@ -74,9 +74,23 @@ class PlaybackService : MediaSessionService() {
             setReferenceCounted(false)
         }
         webPlayer = NocturneWebPlayer()
-        mediaSession = MediaSession.Builder(this, webPlayer)
+        val openPlayer = PendingIntent.getActivity(
+            this,
+            1001,
+            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val session = MediaSession.Builder(this, webPlayer)
             .setId("NocturneMusic")
+            .setSessionActivity(openPlayer)
             .build()
+        mediaSession = session
+
+        // This app starts the service directly and sends updates from its WebView,
+        // not through a MediaController. Explicitly register the session so the
+        // service observes player changes and publishes its media notification.
+        addSession(session)
+        android.util.Log.i("NocturneMedia", "Media session registered")
     }
 
     fun setPlaybackActive(active: Boolean) {
@@ -183,6 +197,7 @@ class NocturneWebPlayer : SimpleBasePlayer(Looper.getMainLooper()) {
         this.playing = playing
         PlaybackService.instance?.setPlaybackActive(playing)
         this.artwork = artwork
+        if (!hasTrack) android.util.Log.i("NocturneMedia", "First track metadata received")
         hasTrack = true
         invalidateState()
     }
@@ -191,6 +206,12 @@ class NocturneWebPlayer : SimpleBasePlayer(Looper.getMainLooper()) {
         this.positionMs = positionMs.coerceAtLeast(0)
         if (durationMs > 0) this.durationMs = durationMs
         this.playing = playing
+        // Artwork conversion in the WebView is asynchronous. The first actual
+        // play event must be able to activate controls even before it completes.
+        if (playing && !hasTrack) {
+            hasTrack = true
+            android.util.Log.i("NocturneMedia", "Playback received before track artwork")
+        }
         PlaybackService.instance?.setPlaybackActive(playing)
         invalidateState()
     }
@@ -257,6 +278,7 @@ class MainActivity : Activity() {
             override fun onPageFinished(view: WebView, url: String) {
                 paginaLista = true
                 view.evaluateJavascript(BOTON) { intentarImportacionAutomatica() }
+                instalarAudioOnline(view, url)
             }
         }
         ServiceWorkerController.getInstance().setServiceWorkerClient(object : ServiceWorkerClient() {
@@ -295,6 +317,18 @@ class MainActivity : Activity() {
         solicitarPermisosIniciales()
     }
 
+    // Bundle the experimental audio-only UI in the APK so this branch can be
+    // tested without publishing any change to the production GitHub Pages PWA.
+    private fun instalarAudioOnline(view: WebView, url: String) {
+        val origin = Uri.parse(url)
+        if (origin.scheme != "https" || origin.host != "daniimogollon.github.io" ||
+            !origin.path.orEmpty().startsWith("/NocturneMusic-/")) return
+        runCatching {
+            val script = assets.open("nocturne-online.js").bufferedReader().use { it.readText() }
+            view.evaluateJavascript(script, null)
+        }.onFailure { android.util.Log.e("NocturneOnline", "Could not load audio catalog", it) }
+    }
+
     private fun accionWeb(accion: String, valor: String = "") {
         if (!::web.isInitialized) return
         web.post {
@@ -310,9 +344,7 @@ class MainActivity : Activity() {
         fun actualizar(titulo: String, artista: String, album: String, portada: String,
                        duracion: Double, posicion: Double, reproduciendo: Boolean) {
             runOnUiThread {
-                val artwork = if (portada.startsWith("data:image/") && portada.contains(",")) {
-                    runCatching { Base64.decode(portada.substringAfter(","), Base64.DEFAULT) }.getOrNull()
-                } else null
+                val artwork = decodeNativeArtwork(portada)
                 val durationMs = if (duracion.isFinite() && duracion > 0) (duracion * 1000).toLong() else 0L
                 val positionMs = if (posicion.isFinite() && posicion >= 0) (posicion * 1000).toLong() else 0L
                 PlaybackService.instance?.update(
@@ -329,6 +361,35 @@ class MainActivity : Activity() {
                 PlaybackService.instance?.updatePlaybackState(pos, dur, reproduciendo)
             }
         }
+    }
+
+    // Keep embedded album art small enough for Android media-session IPC.
+    // The web player already supplies a compact data URL in the usual case.
+    private fun decodeNativeArtwork(portada: String): ByteArray? {
+        if (!portada.startsWith("data:image/") || !portada.contains(",") ||
+            portada.length > 12_000_000) return null
+        return runCatching {
+            val bytes = Base64.decode(portada.substringAfter(","), Base64.DEFAULT)
+            // Inspect dimensions even when a highly compressed image is small.
+            val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+            BitmapFactory.decodeByteArray(bytes, 0, bytes.size, bounds)
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return@runCatching null
+            if (bytes.size <= 192 * 1024 && maxOf(bounds.outWidth, bounds.outHeight) <= 512) {
+                return@runCatching bytes
+            }
+            var sample = 1
+            while (maxOf(bounds.outWidth, bounds.outHeight) / sample > 512) sample *= 2
+            val bitmap = BitmapFactory.decodeByteArray(bytes, 0, bytes.size,
+                BitmapFactory.Options().apply { inSampleSize = sample }) ?: return@runCatching null
+            try {
+                java.io.ByteArrayOutputStream().use { output ->
+                    if (bitmap.compress(android.graphics.Bitmap.CompressFormat.JPEG, 80, output))
+                        output.toByteArray() else null
+                }
+            } finally {
+                bitmap.recycle()
+            }
+        }.getOrNull()
     }
 
     private val permiso

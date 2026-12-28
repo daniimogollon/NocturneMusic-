@@ -7234,6 +7234,13 @@ var corazonIcono = c.favorito ? svgCorazonLleno : svgCorazonVacio;
     var sesionActual = null;
     var fotoRegistroTemp = null;
     try { sesionActual = JSON.parse(localStorage.getItem("nocturneSesion") || "null"); } catch (e) { sesionActual = null; }
+    function leerBannerInvitado() {
+      try { return localStorage.getItem("nocturneBannerInvitado") || null; }
+      catch (e) { return null; }
+    }
+    if (sesionActual && sesionActual.invitado) {
+      sesionActual.banner = leerBannerInvitado() || sesionActual.banner || null;
+    }
 
     function hashPass(s) {
       var h = 0;
@@ -7593,6 +7600,7 @@ var corazonIcono = c.favorito ? svgCorazonLleno : svgCorazonVacio;
     function entrarComoInvitado() {
       sesionActual = { user: "invitado", nombre: "Invitado", foto: null, invitado: true };
       localStorage.setItem("nocturneSesion", JSON.stringify(sesionActual));
+      sesionActual.banner = leerBannerInvitado();
       cerrarAuthYEntrar();
     }
     function cerrarAuthYEntrar() {
@@ -7818,7 +7826,7 @@ var corazonIcono = c.favorito ? svgCorazonLleno : svgCorazonVacio;
         if (cropMode === "foto") {
           guardarFotoPerfil(dataUrl);
         } else {
-          guardarBannerPerfil(dataUrl);
+          if (guardarBannerPerfil(dataUrl) === false) return;
         }
         cerrarBannerCrop();
       } catch (err) {
@@ -7910,10 +7918,7 @@ var corazonIcono = c.favorito ? svgCorazonLleno : svgCorazonVacio;
 
 
     function abrirSelectorBanner() {
-      if (!sesionActual || sesionActual.invitado) {
-        alert("Crea una cuenta para guardar el banner de perfil.");
-        return;
-      }
+      if (!sesionActual) return;
       var inp = document.getElementById("perfilBannerInput");
       if (!inp) return;
       inp.value = "";
@@ -7948,11 +7953,23 @@ var corazonIcono = c.favorito ? svgCorazonLleno : svgCorazonVacio;
       cropState.img = null;
     }
 
-        function guardarBannerPerfil(dataUrl) {
-      if (!sesionActual) return;
+    function guardarBannerPerfil(dataUrl) {
+      if (!sesionActual) return false;
+      if (sesionActual.invitado) {
+        // El banner del invitado es local e independiente de las cuentas.
+        try {
+          localStorage.setItem("nocturneBannerInvitado", dataUrl);
+        } catch (e) {
+          alert("No se pudo guardar el banner local. Prueba con una imagen más pequeña.");
+          return false;
+        }
+        sesionActual.banner = dataUrl;
+        actualizarUIPerfil();
+        return true;
+      }
       sesionActual.banner = dataUrl;
       localStorage.setItem("nocturneSesion", JSON.stringify(sesionActual));
-      if (!sesionActual.invitado && sesionActual.user) {
+      if (sesionActual.user) {
         try {
           var cuentas = getCuentas();
           if (cuentas[sesionActual.user]) {
@@ -8425,10 +8442,7 @@ var corazonIcono = c.favorito ? svgCorazonLleno : svgCorazonVacio;
           var f = e.target.files && e.target.files[0];
           e.target.value = "";
           if (!f) return;
-          if (!sesionActual || sesionActual.invitado) {
-            alert("Crea una cuenta para guardar el banner.");
-            return;
-          }
+          if (!sesionActual) return;
           var r = new FileReader();
           r.onload = function() {
             abrirBannerCrop(r.result, "banner");

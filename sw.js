@@ -1,5 +1,5 @@
-/* Nocturne Music Service Worker v2.19 */
-const CACHE = 'nocturne-v2.21';
+/* Nocturne Music Service Worker v2.22 */
+const CACHE = 'nocturne-v2.22';
 const PRECACHE = [
   './',
   './index.html',

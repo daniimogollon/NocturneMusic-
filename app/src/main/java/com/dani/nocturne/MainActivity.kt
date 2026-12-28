@@ -278,6 +278,7 @@ class MainActivity : Activity() {
             override fun onPageFinished(view: WebView, url: String) {
                 paginaLista = true
                 view.evaluateJavascript(BOTON) { intentarImportacionAutomatica() }
+                instalarAudioOnline(view, url)
             }
         }
         ServiceWorkerController.getInstance().setServiceWorkerClient(object : ServiceWorkerClient() {
@@ -314,6 +315,18 @@ class MainActivity : Activity() {
             }
         }
         solicitarPermisosIniciales()
+    }
+
+    // Bundle the experimental audio-only UI in the APK so this branch can be
+    // tested without publishing any change to the production GitHub Pages PWA.
+    private fun instalarAudioOnline(view: WebView, url: String) {
+        val origin = Uri.parse(url)
+        if (origin.scheme != "https" || origin.host != "daniimogollon.github.io" ||
+            !origin.path.orEmpty().startsWith("/NocturneMusic-/")) return
+        runCatching {
+            val script = assets.open("nocturne-online.js").bufferedReader().use { it.readText() }
+            view.evaluateJavascript(script, null)
+        }.onFailure { android.util.Log.e("NocturneOnline", "Could not load audio catalog", it) }
     }
 
     private fun accionWeb(accion: String, valor: String = "") {

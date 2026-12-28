@@ -10,8 +10,8 @@ android {
         applicationId = "com.dani.nocturne"
         minSdk = 26
         targetSdk = 34
-        versionCode = 5
-        versionName = "1.4-media-test"
+        versionCode = 6
+        versionName = "1.5-online-audio-test"
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
